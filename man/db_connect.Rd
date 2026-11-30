@@ -7,11 +7,15 @@
 db_connect(source, ...)
 }
 \arguments{
-\item{source}{Database source: \code{"cora"} or \code{"icca"}.}
+\item{source}{Database source. Use \code{"cora"}, \code{"icca"}, or \code{"softalmo"}.}
 
 \item{...}{Named options forwarded to the source's connection factory.
 CORA accepts \code{ojdbc_jar} and \code{ks_path}. ICCA accepts \code{instance}
-(\code{"adult"}, the default, or \code{"ped"}), \code{driver}, \code{database}, and \code{tds_version}.}
+(\code{"adult"}, the default, or \code{"ped"}), \code{driver}, \code{database}, and \code{tds_version}.
+Softalmo accepts \code{driver} (default \code{"SQL Server"} on Windows and
+\code{"FreeTDS"} elsewhere), \code{database} (default \code{"Softalmo"}), \code{tds_version}
+(default \code{"7.4"} for FreeTDS), and \code{ks_path} (defaults to the active d2imr
+keystore).}
 }
 \value{
 A DBI connection owned by the caller. Close it with
@@ -19,17 +23,18 @@ A DBI connection owned by the caller. Close it with
 }
 \description{
 Returns a DBI connection using the source's existing credential lookup and
-driver setup. Supports CORA (Oracle) and ICCA (SQL Server) only; REST sources
-such as EDSaN CT are not supported.
+driver setup. Supports CORA, ICCA, and the Softalmo ophthalmology database.
 }
 \details{
 Use this connection directly with DBI or dbplyr, or pass it as \code{connection}
 to \code{\link[=cora_query]{cora_query()}} or \code{\link[=icca_query]{icca_query()}}. Those functions still open and close a
 transient connection when called without \code{connection}.
 
-Connection requirements are unchanged: CORA uses the optional packages DBI,
-RJDBC, rJava, and d2imr plus an Oracle JDBC driver; ICCA uses DBI, odbc, and
-d2imr plus a configured ODBC driver (FreeTDS by default).
+CORA uses DBI, RJDBC, rJava, and d2imr plus an Oracle JDBC driver. ICCA and
+Softalmo use DBI, odbc, and d2imr plus a configured ODBC driver. The Softalmo
+connector uses SQL Server connection settings with FreeTDS or a Microsoft
+SQL Server ODBC driver. Its keystore entries are \code{db.softalmo.srv},
+\code{db.softalmo.port}, \code{db.softalmo.usr}, and \code{db.softalmo.pwd}.
 }
 \examples{
 \dontrun{
