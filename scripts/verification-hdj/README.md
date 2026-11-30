@@ -1,0 +1,53 @@
+# Vérification des HDJ d’ophtalmologie
+
+Routine interne du DIM pour préparer les dossiers de contrôle à partir de Softalmo. Le code est versionné ici. Les fichiers de cohorte, les exports et les identifiants de connexion restent en dehors du dépôt.
+
+## Préparer la cohorte
+
+Ouvrir une session RStudio qui a accès au keystore D2IM. Utiliser une version de `redsan` qui prend en charge `db_connect("softalmo")`. L’exemple ci-dessous suppose que le répertoire courant de R est la racine du dépôt redsan. Les autres paquets requis sont `DBI`, `odbc`, `base64enc`, `xml2`, `openxlsx` et `zip`.
+
+```r
+source("scripts/verification-hdj/esporta_hdj_pilota.R", encoding = "UTF-8")
+
+cohorte <- openxlsx::read.xlsx("chemin/vers/cohorte.xlsx", detectDates = TRUE)
+date_sejour <- cohorte[["DATE.FIN.RUM"]]
+if (is.numeric(date_sejour) && !inherits(date_sejour, "Date")) {
+  origine <- openxlsx::getDateOrigin("chemin/vers/cohorte.xlsx")
+  date_sejour <- openxlsx::convertToDate(date_sejour, origin = origine)
+}
+riferimento <- data.frame(IEP = trimws(as.character(cohorte$IEP)),
+                          data_sejour = date_sejour)
+iep_coorte <- riferimento$IEP
+```
+
+Conserver la colonne `IEP` au format texte dans Excel si elle contient des zéros initiaux. Choisir une destination de travail autorisée en dehors du dépôt.
+
+## Lancer l’export
+
+Après avoir ouvert la connexion ci-dessous, lancer le pilote ou la cohorte.
+
+```r
+con <- redsan::db_connect("softalmo")
+
+# Pilote sur les cinq premiers IEP distincts, dans un dossier vide
+pilote <- esporta_hdj_pilota(con, iep_coorte, riferimento, "chemin/vers/pilote_hdj")
+
+# Cohorte complète, dans un dossier distinct du pilote
+esito <- esporta_hdj_coorte(con, iep_coorte, riferimento, "chemin/vers/cohorte_hdj")
+print(esito)
+
+DBI::dbDisconnect(con)
+```
+
+Après une interruption, relancer `esporta_hdj_coorte()` avec les mêmes IEP, les mêmes dates de référence et la même destination. La routine reprend les dossiers complets et réessaie les dossiers absents. Tout dossier déjà présent mais incomplet est signalé pour vérification et conservé tel quel. Fermer `Suivi_HDJ.xlsx` dans Excel avant de relancer. Utiliser une destination vide pour une nouvelle cohorte.
+
+## Lire les résultats
+
+- `Suivi_HDJ.xlsx` contient une ligne par IEP et signale les dossiers ou éléments à vérifier.
+- Chaque dossier par IEP contient `HDJ.xlsx` avec la Synthèse, les champs IVT et les données de Consultation. Quand ils sont disponibles, les PDF OCT et la lettre IVT Word sont enregistrés à côté.
+- La date de séjour est celle du fichier de cohorte (`DATE.FIN.RUM`), comparée à la date lue dans la lettre. L’horodatage IVT indique la saisie du champ dans Softalmo.
+- L’auteur vient du compte Softalmo. Le titre dans la signature vient du texte de la lettre. Le suivi conserve le statut de la lettre, y compris `DRAFT`.
+
+## Vérifier le code sans connexion
+
+Depuis le dossier `scripts/verification-hdj`, exécuter `Rscript tests/exemple_synthetique.R`. L’exemple utilise des IEP fictifs et une connexion simulée. Il crée ses fichiers dans le dossier temporaire de R et vérifie l’export, la reprise et le suivi.
