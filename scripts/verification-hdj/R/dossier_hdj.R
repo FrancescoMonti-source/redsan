@@ -1,208 +1,3 @@
-.info_ldl_hdj <- function(byte, data_sejour) {
-  tmp <- tempfile(fileext = ".docx")
-  on.exit(unlink(tmp), add = TRUE)
-  writeBin(byte, tmp)
-  .leggi_ldl_docx(tmp, data_sejour)
-}
-
-.leggi_ldl_docx <- function(fichier, data_sejour) {
-  voci <- utils::unzip(fichier, list = TRUE)
-  leggi_xml <- function(nome) {
-    membro <- unz(fichier, nome, open = "rb")
-    on.exit(close(membro))
-    dimensione <- voci$Length[match(nome, voci$Name)]
-    xml2::read_xml(readBin(membro, "raw", n = dimensione), options = "NONET")
-  }
-  leggi_paragrafi <- function(xml, xpath) {
-    paragrafi <- xml2::xml_find_all(xml, xpath)
-    vapply(paragrafi, function(p) {
-      nodi <- xml2::xml_find_all(p,
-        ".//*[local-name()='t' or local-name()='br' or local-name()='cr' or local-name()='tab']")
-      # Text boxes can contain their own paragraphs within an outer paragraph.
-      proprietari <- xml2::xml_find_first(nodi, "ancestor::*[local-name()='p'][1]")
-      nodi <- nodi[xml2::xml_path(proprietari) == xml2::xml_path(p)]
-      pezzi <- xml2::xml_text(nodi)
-      tipi <- xml2::xml_name(nodi)
-      pezzi[tipi == "tab"] <- " "
-      pezzi[tipi %in% c("br", "cr")] <- "\n"
-      paste0(pezzi, collapse = "")
-    }, character(1))
-  }
-
-  documento <- leggi_xml("word/document.xml")
-  intestazioni <- lapply(grep("^word/header[0-9]+\\.xml$", voci$Name, value = TRUE),
-                        leggi_xml)
-  corpo <- leggi_paragrafi(documento,
-    "/*[local-name()='document']/*[local-name()='body']//*[local-name()='p']")
-  testa <- unlist(lapply(intestazioni, leggi_paragrafi, xpath = "//*[local-name()='p']"),
-                  use.names = FALSE)
-  info <- .controlli_testo_ldl(corpo, data_sejour, testa)
-  istruzioni <- unlist(lapply(c(list(documento), intestazioni), function(x) {
-    nodi <- xml2::xml_find_all(x, "//*[local-name()='instrText']")
-    semplici <- xml2::xml_find_all(x, "//*[local-name()='fldSimple']/@*[local-name()='instr']")
-    c(xml2::xml_text(nodi), xml2::xml_text(semplici))
-  }), use.names = FALSE)
-  info$champs_date_word <- sum(grepl(
-    "\\b(?:DATE|CREATEDATE|SAVEDATE|PRINTDATE)\\b|\\bMERGEFIELD\\s+[^\\\\]*date",
-    istruzioni, ignore.case = TRUE, perl = TRUE))
-  info
-}
-
-.righe_ldl <- function(x) {
-  x <- as.character(x)
-  x <- unlist(strsplit(x, "\\r\\n|[\\r\\n]", perl = TRUE), use.names = FALSE)
-  x <- trimws(gsub("[\u00a0\u202f\u2007]", " ", gsub("[\ufeff\u200b\u200e\u200f]", "", x)))
-  x[nzchar(x)]
-}
-
-.data_da_righe_ldl <- function(righe, inline = FALSE) {
-  prefisso <- if (inline) "\\ble\\s*:?\\s*" else
-    "^(?:[\\p{L}][\\p{L} .'\u2019-]{0,44},\\s*)?le\\s*:?\\s*"
-  giorno <- "([0-9]{1,2})\\s*[/.-]\\s*([0-9]{1,2})\\s*[/.-]\\s*([0-9]{4})(?![0-9])"
-  modello <- paste0(prefisso, giorno)
-  solo_le <- grep(paste0(prefisso, "$"), righe, ignore.case = TRUE, perl = TRUE)
-  solo_le <- solo_le[solo_le < length(righe)]
-  if (length(solo_le)) righe <- c(righe, paste(righe[solo_le], righe[solo_le + 1L]))
-  matches <- unlist(regmatches(righe, gregexpr(modello, righe, ignore.case = TRUE, perl = TRUE)),
-                    use.names = FALSE)
-  matches <- as.character(matches)
-  testi <- regmatches(matches, regexec(modello, matches, ignore.case = TRUE, perl = TRUE))
-  candidati <- vapply(testi, function(x) {
-    sprintf("%02d/%02d/%04d", as.integer(x[[2L]]), as.integer(x[[3L]]), as.integer(x[[4L]]))
-  }, character(1))
-  date <- as.Date(candidati, format = "%d/%m/%Y")
-  valide <- unique(date[!is.na(date) & format(date, "%d/%m/%Y") == candidati])
-  list(data = if (length(valide) == 1L) valide[[1L]] else as.Date(NA),
-       stato = if (length(valide) > 1L) "ambigua" else if (length(valide)) "letta" else
-         if (length(candidati)) "non_valida" else "non_trovata")
-}
-
-.controlli_testo_ldl <- function(paragrafi, data_sejour, intestazioni = character()) {
-  paragrafi <- .righe_ldl(paragrafi)
-  intestazioni <- .righe_ldl(intestazioni)
-  data <- list(data = as.Date(NA), stato = "non_trovata")
-  fonte_data <- NA_character_
-  repere <- "\\borthoptiste\\s+ayant\\s+r[e\u00e9]alis[e\u00e9]\\s+l\\s*['\u2019\u02bc]\\s*oct\\b"
-  v <- regexpr(repere, paragrafi, ignore.case = TRUE, perl = TRUE)
-  i <- which(v > 0L)[1L]
-  if (!is.na(i)) {
-    prefisso_riga <- substr(paragrafi[[i]], 1L, v[[i]] - 1L)
-    prima <- head(paragrafi, i - 1L)
-    for (n in c(1L, 3L)) {
-      intorno <- .righe_ldl(c(tail(prima, n), prefisso_riga))
-      intorno <- intorno[!grepl("\\b(?:n[e\u00e9]e?|naissance)\\s*(?:le\\b|:)",
-                               intorno, ignore.case = TRUE, perl = TRUE)]
-      data <- .data_da_righe_ldl(intorno, inline = TRUE)
-      if (data$stato != "non_trovata") break
-    }
-    if (data$stato == "letta") fonte_data <- "avant_orthoptiste"
-  }
-  if (data$stato == "non_trovata") {
-    data <- .data_da_righe_ldl(head(paragrafi, 30L))
-    if (data$stato == "letta") fonte_data <- "corps"
-  }
-  if (data$stato == "non_trovata") {
-    data <- .data_da_righe_ldl(intestazioni)
-    if (data$stato == "letta") fonte_data <- "en_tete"
-  }
-  if (data$stato == "non_trovata") {
-    apertura <- paste(head(paragrafi, 18L), collapse = "\n")
-    esordio <- "\\b(?:orthoptiste|m[eé]decin\\s+ayant|motif\\s+d['’]hospitalisation|cher(?:s|e|es)?\\s|chère\\s|votre\\s+patient(?:e)?)\\b"
-    i <- regexpr(esordio, apertura, ignore.case = TRUE, perl = TRUE)[[1L]]
-    if (i > 0L) apertura <- substr(apertura, 1L, i - 1L)
-    prima_del_corpo <- .righe_ldl(apertura)
-    prima_del_corpo <- prima_del_corpo[!grepl(
-      "\\b(?:n[eé]e?|naissance|date\\s+de\\s+naissance)\\s*(?:le\\b|:)",
-      prima_del_corpo, ignore.case = TRUE, perl = TRUE)]
-    data <- .data_da_righe_ldl(prima_del_corpo, inline = TRUE)
-    if (data$stato == "letta") fonte_data <- "ouverture_corps"
-  }
-  data_ldl <- data$data
-  stato_data <- data$stato
-  date_qualsiasi <- "[0-9]{1,2}\\s*[/.-]\\s*[0-9]{1,2}\\s*[/.-]\\s*[0-9]{4}"
-  le_date <- paste0("\\ble\\s*:?\\s*", date_qualsiasi)
-
-  # Only look for titles after the closing formula, where a signature belongs.
-  chiusura <- "salutations[[:space:]]+distingu\u00e9es|sentiments[[:space:]]+distingu\u00e9s|salutations[[:space:]]+confraternelles|bien[[:space:]]+confraternellement"
-  pos <- grep(chiusura, paragrafi, ignore.case = TRUE)
-  titolo <- "indetermine"
-  if (length(pos)) {
-    i <- tail(pos, 1L)
-    fine <- sub(paste0("^.*(?:", chiusura, ")[[:space:].,:;!-]*"), "",
-                paragrafi[[i]], ignore.case = TRUE, perl = TRUE)
-    blocco <- c(fine, head(paragrafi[seq_along(paragrafi) > i], 4L))
-    corrisp <- regmatches(blocco, regexpr(
-      "^(?:Madame|Monsieur|Docteur|Dcoteur|Dre?|Mme|M)\\.?[[:space:]]+(?=[[:alpha:]])",
-      blocco, ignore.case = TRUE, perl = TRUE))
-    titoli <- tolower(gsub("[[:space:].]", "", corrisp))
-    categorie <- unique(ifelse(titoli %in% c("docteur", "dcoteur", "dr", "dre"), "docteur",
-                               ifelse(titoli %in% c("madame", "mme"), "madame", "monsieur")))
-    if (length(categorie) == 1L) titolo <- categorie[[1L]]
-    if (length(categorie) > 1L) titolo <- "ambigu"
-  }
-
-  list(data_ldl = data_ldl, stato_data_ldl = stato_data, fonte_data_ldl = fonte_data,
-       data_numerica_corps = any(grepl(date_qualsiasi, paragrafi, perl = TRUE)),
-       le_data_corps = any(grepl(le_date, paragrafi, ignore.case = TRUE, perl = TRUE)),
-       prima_riga_le_data = grep(le_date, paragrafi, ignore.case = TRUE, perl = TRUE)[1L],
-       date_sejour_identique = if (anyNA(c(data_ldl, data_sejour))) NA else
-         data_ldl == data_sejour,
-       titre_signature = titolo)
-}
-
-.choisi_ldl_hdj <- function(con, consult_id) {
-  segnaposto <- paste(rep("?", length(consult_id)), collapse = ", ")
-  liens <- DBI::dbGetQuery(con, paste0("
-    SELECT cbriefid, status, cuserid AS cle_auteur, cconsultid,
-           CONVERT(char(19), ddate, 120) AS date_softalmo,
-           CASE WHEN NULLIF(LTRIM(RTRIM(cuserid)), '') IS NULL THEN 0 ELSE 1 END
-             AS id_utilisateur_present
-    FROM SoftalmoUser.brieven
-    WHERE cconsultid IN (", segnaposto, ") AND COALESCE(isdeleted, 0) = 0
-      AND cstddocname = 'lettre IVT'
-    ORDER BY ddate, cbriefid
-  "), params = as.list(consult_id))
-  stati <- toupper(trimws(liens$status))
-  finales <- which(stati %in% "FINAL")
-  if (length(finales) > 1L) {
-    lettres <- lapply(finales, function(i) .leggi_payload_ldl(con, liens[i, ], stati[[i]]))
-    return(list(esito = if (all(vapply(lettres, function(x) x$esito == "docx_valido", logical(1)))) {
-      "docx_valido"
-    } else "lettres_finales_incomplete", stato = "FINAL", lettres = lettres))
-  }
-  if (length(finales)) return(.leggi_payload_ldl(con, liens[finales, ], "FINAL"))
-  if (nrow(liens) == 1L && identical(stati[[1L]], "DRAFT")) {
-    return(.leggi_payload_ldl(con, liens, "DRAFT"))
-  }
-  esito <- if (!nrow(liens)) "lettera_ivt_assente" else
-    if (nrow(liens) > 1L) "piu_lettere_ivt" else "stato_non_ammesso"
-  list(esito = esito)
-}
-
-.leggi_payload_ldl <- function(con, lien, stato) {
-  riga <- DBI::dbGetQuery(con, "
-    SELECT DATALENGTH(mattest) AS byte_sql, CONVERT(varchar(max), mattest) AS payload
-    FROM SoftalmoUser.brieven
-    WHERE cbriefid = CAST(? AS char(38)) AND status = CAST(? AS char(5))
-      AND COALESCE(isdeleted, 0) = 0
-  ", params = list(trimws(lien$cbriefid[[1L]]), stato))
-  doc <- if (nrow(riga) != 1L || is.na(riga$payload[[1L]]) ||
-             !nzchar(riga$payload[[1L]])) {
-    list(esito = "payload_assente")
-  } else if (nchar(riga$payload[[1L]], type = "bytes") != riga$byte_sql[[1L]]) {
-    list(esito = "payload_incompleto")
-  } else {
-    decodifica_docx_ivt(riga$payload[[1L]])
-  }
-
-  doc$stato <- stato
-  doc$cle_auteur <- lien$cle_auteur[[1L]]
-  doc$id_utilisateur_present <- isTRUE(as.integer(lien$id_utilisateur_present[[1L]]) == 1L)
-  doc$contact <- trimws(lien$cconsultid[[1L]])
-  doc$date_softalmo <- lien$date_softalmo[[1L]]
-  doc
-}
-
 .date_sejour_coorte <- function(riferimento, iep) {
   assente <- as.Date(NA)
   if (is.null(riferimento)) return(list(data = assente, stato = "file_non_fornito"))
@@ -292,75 +87,6 @@
   champs[!is.na(champs$cdata) | !is.na(champs$texte_integral), , drop = FALSE]
 }
 
-.hdj_libelle_fr <- function(x) {
-  mesures <- c(Sph = "Sph\u00e8re", Cyl = "Cylindre", Axe = "Axe")
-  series <- c(EC1 = "Correction port\u00e9e", Obj = "R\u00e9fraction objective",
-              Subj = "R\u00e9fraction subjective")
-  for (serie in names(series)) {
-    for (mesure in names(mesures)) {
-      motif <- paste0("^", serie, "\\.? .*\\b", mesure, " (OD|OG) (CP1|Obj\\.|Subj\\.)$")
-      x <- sub(motif, paste0(series[[serie]], " \u00b7 ", mesures[[mesure]], " \\1"), x)
-    }
-  }
-  x <- sub("^- (Motif consultation|Conclusion)$", "\\1", x)
-  x <- sub("^Anamnese Histoire de la maladie$", "Histoire de la maladie", x)
-  x <- sub("^Lunettes ALD Lunettes ALD$", "Lunettes ALD", x)
-  x <- sub("^EC1 type TYP Type de verres CP1$", "Correction port\u00e9e \u00b7 Type de verres", x)
-  x <- sub("^Visus Subj\\.? R[e\u00e9]fr\\.? [LR] AV Loin (OD|OG) Subj\\.?$",
-           "R\u00e9fraction subjective \u00b7 Acuit\u00e9 de loin \\1", x, ignore.case = TRUE)
-  x <- sub("^Oogdruk (Rechts|Links) PIO Air (OD|OG)$",
-           "Tension oculaire \u00b7 PIO \u00e0 air \\2", x)
-  x <- sub("^Spleetlamp (Rechts|Links) (Lampe \u00e0 fente (OD|OG))$", "\\2", x)
-  x <- sub("^Oogfundus (Rechts|Links) Fond d['\u2019]oeil (OD|OG)$", "Fond d\u2019\u0153il \\2", x)
-  x <- sub("^Injectie product Produit inject\u00e9 (OD|OG)$", "IVT \\1 \u00b7 Produit inject\u00e9", x)
-  sub("^New item Remarque IVT (OD|OG)$", "IVT \\1 \u00b7 Remarque", x)
-}
-
-.table_champs_hdj <- function(champs, ivt) {
-  contenu <- ifelse(is.na(champs$cdata), champs$texte_integral,
-                    ifelse(is.na(champs$texte_integral), champs$cdata,
-                           paste0("Valeur : ", champs$cdata, "\nTexte : ", champs$texte_integral)))
-  parties <- lapply(contenu, function(s) {
-    # Excel limits a cell to 32,767 UTF-16 code units.
-    debuts <- seq.int(1L, nchar(s), by = 16000L)
-    substring(s, debuts, debuts + 15999L)
-  })
-  n <- lengths(parties)
-  r <- rep(seq_len(nrow(champs)), n)
-  libelle <- trimws(gsub("[[:space:]]+", " ", champs$libelle))
-  libelle_fr <- .hdj_libelle_fr(libelle)
-  if (ivt) {
-    cote <- paste(champs$section, libelle)
-    droite <- grepl("\\bOD\\b", cote, ignore.case = TRUE, perl = TRUE)
-    gauche <- grepl("\\bOG\\b", cote, ignore.case = TRUE, perl = TRUE)
-    oeil <- ifelse(droite & gauche, "\u00c0 v\u00e9rifier",
-                   ifelse(droite, "OD", ifelse(gauche, "OG", NA_character_)))
-    jours <- champs$jour_sejour
-    if (is.null(jours)) jours <- rep(NA, nrow(champs))
-    jour <- ifelse(is.na(jours), "\u00c0 v\u00e9rifier", ifelse(jours, "Oui", "Non"))
-    out <- data.frame(
-      "\u0152il" = oeil[r], "Libell\u00e9" = libelle_fr[r],
-      "Contenu" = unlist(parties, use.names = FALSE),
-      "Horodatage du champ IVT" = champs$tdate[r],
-      "Jour du s\u00e9jour" = jour[r], "Section Softalmo" = champs$section[r],
-      check.names = FALSE
-    )
-  } else {
-    out <- data.frame(
-      "Rubrique" = libelle_fr[r], "Contenu" = unlist(parties, use.names = FALSE),
-      "Horodatage du champ" = champs$tdate[r], check.names = FALSE
-    )
-  }
-  out[["Libell\u00e9 Softalmo"]] <- champs$libelle[r]
-  if (!is.null(champs$consultid)) out[["Contact Softalmo"]] <- trimws(champs$consultid[r])
-  if (any(n > 1L)) out$Partie <- ifelse(n[r] > 1L, paste0(sequence(n), "/", n[r]), NA_character_)
-  out
-}
-
-pilota_dossier_hdj <- function(con, iep_coorte, destinazione = NULL, riferimento_sejour = NULL) {
-  .estrai_dossier_hdj(con, .primi_iep_hdj(iep_coorte), destinazione, riferimento_sejour)
-}
-
 .estrai_dossier_hdj <- function(con, iep, destinazione, riferimento_sejour,
                                au = NULL, progresso = NULL) {
   if (!is.null(riferimento_sejour) &&
@@ -378,11 +104,14 @@ pilota_dossier_hdj <- function(con, iep_coorte, destinazione = NULL, riferimento
     }
   }
 
+  cherche_auteur <- if (is.null(au)) .cache_auteur_hdj(con) else au
+
   rapport_vuoto <- function(k) {
     data.frame(caso = k, oct = NA_integer_, oct_da_verificare = NA_integer_,
                     ivt = NA_integer_, consultation = NA_integer_,
                     ldl = "non_testata", stato = NA_character_, firma_docx = NA_character_,
-                    cuserid_presente = NA, lettura_data_ldl = "non_testata",
+                    cuserid_presente = NA, auteur_ldl_trouve = FALSE,
+                    lettura_data_ldl = "non_testata",
                     data_sejour_file = "non_testata", data_uguale_sejour = NA,
                     date_ivt = "non_testate", ivt_hors_jour_sejour = NA_integer_,
                     ivt_horodatage_assente = NA_integer_, dossier = "non_richiesto")
@@ -444,12 +173,14 @@ pilota_dossier_hdj <- function(con, iep_coorte, destinazione = NULL, riferimento
             x$fonte_data_ldl == "en_tete") return(NA_real_)
         as.numeric(x$data_ldl)
       }, numeric(1))
-      titres <- unique(vapply(inspections, function(x) x$titre_signature, character(1)))
+      valides <- vapply(lettres, function(x) identical(x$esito, "docx_valido"), logical(1))
+      titres <- unique(vapply(inspections[valides], function(x) x$titre_signature, character(1)))
       choix <- .hdj_date_finales(dates, riferimento$data)
       info$data_ldl <- choix$data
       info$stato_data_ldl <- choix$stato
       info$date_sejour_identique <- choix$coincide
-      info$titre_signature <- if (length(titres) == 1L) titres[[1L]] else "divergents"
+      info$titre_signature <- if (length(titres) > 1L) "divergents" else
+        if (length(titres)) titres[[1L]] else "indetermine"
     }
     r$lettura_data_ldl <- info$stato_data_ldl
     r$firma_docx <- info$titre_signature
@@ -461,12 +192,10 @@ pilota_dossier_hdj <- function(con, iep_coorte, destinazione = NULL, riferimento
       r$dossier <- "lettura_sql_da_riprovare"
       return(r)
     }
-    cherche_auteur <- au
-    if (is.null(cherche_auteur) && length(lettres) > 1L) cherche_auteur <- .cache_auteur_hdj(con)
     for (i in seq_along(lettres)) {
       lettre <- lettres[[i]]
       lettre$info <- inspections[[i]]
-      if (!is.null(cherche_auteur) && identical(lettre$esito, "docx_valido") &&
+      if (identical(lettre$esito, "docx_valido") &&
           length(lettre$cle_auteur)) {
         auteur <- tryCatch(cherche_auteur(lettre$cle_auteur), error = function(e) NULL)
         if (is.null(auteur) && !is.null(au)) {
@@ -474,13 +203,14 @@ pilota_dossier_hdj <- function(con, iep_coorte, destinazione = NULL, riferimento
           return(r)
         }
         lettre$auteur <- auteur
+        r$auteur_ldl_trouve <- r$auteur_ldl_trouve || any(!is.na(auteur))
       }
       lettres[[i]] <- lettre
     }
     if (length(lettres) == 1L) doc <- lettres[[1L]] else doc$lettres <- lettres
 
     r$dossier <- tryCatch({
-      .esporta_pilota_hdj(con, destinazione, iep[[k]], hdj, pdf, consegnabili,
+      .hdj_pubblica_dossier(con, destinazione, iep[[k]], hdj, pdf, consegnabili,
                           doc, info, riferimento)
     }, error = function(e) "errore_scrittura")
     r
@@ -498,42 +228,7 @@ pilota_dossier_hdj <- function(con, iep_coorte, destinazione = NULL, riferimento
   }))
 }
 
-.hdj_date_finales <- function(dates, date_sejour) {
-  commune <- !anyNA(dates) && length(unique(dates)) == 1L
-  concordantes <- which(dates == as.numeric(date_sejour))
-  unique_sejour <- !anyNA(dates) && length(concordantes) == 1L
-  date <- if (commune) dates[[1L]] else if (unique_sejour) dates[[concordantes]] else NA_real_
-  date <- as.Date(date, origin = "1970-01-01")
-  list(data = date, coincide = date == date_sejour,
-       stato = if (commune) "letta" else if (unique_sejour) "date_sejour_unique" else "ambigua")
-}
-
-.libelles_ldl_hdj <- list(
-  "Lecture de la date LDL" = c(
-    letta = "Lue", non_trovata = "Introuvable", non_valida = "Date invalide",
-    date_sejour_unique = "Date du s\u00e9jour retenue parmi les finales",
-    ambigua = "Plusieurs dates possibles", non_testata = "Non contr\u00f4l\u00e9e",
-    errore_xml = "Lecture du document impossible", docx_assente = "Document absent",
-    piu_docx = "Plusieurs documents disponibles"
-  ),
-  "Extraction LDL" = c(
-    docx_valido = "DOCX valide", lettera_ivt_assente = "Lettre IVT absente",
-    piu_lettere_finali = "Plusieurs lettres finales", piu_lettere_ivt = "Plusieurs lettres IVT",
-    stato_non_ammesso = "Statut \u00e0 v\u00e9rifier", payload_assente = "Contenu absent",
-    payload_incompleto = "Contenu incomplet", base64_non_valido = "Encodage invalide",
-    zlib_non_trovato = "Compression non reconnue", docx_non_riconosciuto = "Format Word non reconnu",
-    errore_lettura_ldl = "Lecture impossible", errore_decodifica = "D\u00e9codage impossible",
-    lettres_finales_incomplete = "Lettres finales incompl\u00e8tes",
-    non_testata = "Non contr\u00f4l\u00e9e"
-  )
-)
-
-.libelle_ldl_hdj <- function(indicateur, valeur) {
-  texte <- unname(.libelles_ldl_hdj[[indicateur]][valeur])
-  if (length(texte) == 1L && !is.na(texte)) texte else "\u00c0 v\u00e9rifier"
-}
-
-.esporta_pilota_hdj <- function(con, destinazione, iep, hdj, pdf, consegnabili,
+.hdj_pubblica_dossier <- function(con, destinazione, iep, hdj, pdf, consegnabili,
                                doc, info, riferimento) {
   if (!grepl("^[A-Za-z0-9_-]+$", iep) ||
       grepl("^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$", iep, ignore.case = TRUE)) {
@@ -558,103 +253,8 @@ pilota_dossier_hdj <- function(con, iep_coorte, destinazione = NULL, riferimento
       if (doc$stato == "DRAFT") "lettre_IVT_DRAFT.docx" else "lettre_IVT.docx"
     writeBin(lettres[[i]]$byte, file.path(lavoro, fichiers[[i]]))
   }
-  valides <- fichiers[!is.na(fichiers)]
-  lettera <- if (length(valides)) paste(valides, collapse = "; ") else NA_character_
-  auteurs <- vapply(lettres, function(x) if (is.null(x$auteur)) NA_character_ else x$auteur,
-                    character(1))
-  auteur <- if (anyNA(auteurs) || length(unique(auteurs)) != 1L) "\u00c0 v\u00e9rifier" else
-    auteurs[[1L]]
-
-  j <- function(x) if (is.na(x)) "\u00c0 v\u00e9rifier" else if (x) "Oui" else "Non"
-  firme <- c(madame = "Madame", monsieur = "Monsieur", docteur = "Docteur",
-             indetermine = "Ind\u00e9termin\u00e9", ambigu = "Ambigu",
-             divergents = "Titres divergents")
-  stato <- if (is.null(doc$stato)) NA_character_ else doc$stato
-  contacts <- hdj$consultations
-  mode <- if (is.null(contacts$direct)) NA_character_ else if (any(contacts$direct == 0L))
-    "Dossier et dates du s\u00e9jour" else "Venue"
-  synthese <- data.frame(
-    "Indicateur" = c("IEP", "Date du s\u00e9jour (fichier de cohorte)", "Date dans la LDL",
-                    "Date LDL = date du s\u00e9jour", "Lecture de la date LDL",
-                    "Statut LDL (Softalmo)", "Fichier LDL", "Extraction LDL", "Titre dans la signature",
-                    "Cat\u00e9gorie du signataire", "Auteur Correspondances",
-                    "PDF OCT", "PDF OCT \u00e0 v\u00e9rifier", "Champs IVT", "Champs Consultation", "Nombre de lettres finales",
-                    "Rattachement des contacts", "Contacts retenus"),
-    "Valeur" = c(iep, format(riferimento$data, "%d/%m/%Y"),
-                 format(info$data_ldl, "%d/%m/%Y"), j(info$date_sejour_identique),
-                 .libelle_ldl_hdj("Lecture de la date LDL", info$stato_data_ldl),
-                 stato, lettera, .libelle_ldl_hdj("Extraction LDL", doc$esito),
-                 unname(firme[info$titre_signature]),
-                 switch(info$titre_signature, madame = "Interne", monsieur = "Interne",
-                        docteur = "Chef", "\u00c0 v\u00e9rifier"),
-                 auteur,
-                 sum(consegnabili), sum(!consegnabili), nrow(hdj$ivt_form),
-                 nrow(hdj$contact_consultation),
-                 sum(vapply(lettres, function(x) identical(x$stato, "FINAL"), logical(1))),
-                 mode, length(hdj$consult_id)),
-    check.names = FALSE
-  )
-  wb <- openxlsx::createWorkbook()
-  openxlsx::addWorksheet(wb, "Synth\u00e8se")
-  openxlsx::writeData(wb, "Synth\u00e8se", synthese)
-  openxlsx::setColWidths(wb, "Synth\u00e8se", cols = 1:2, widths = c(37, 44))
-  if (length(lettres) > 1L) {
-    champ <- function(x, nom) if (is.null(x[[nom]])) NA_character_ else x[[nom]]
-    details <- data.frame(
-      Fichier = fichiers,
-      "Horodatage Softalmo" = vapply(lettres, champ, character(1), nom = "date_softalmo"),
-      Contact = vapply(lettres, champ, character(1), nom = "contact"),
-      Auteur = auteurs,
-      "Titre dans la signature" = unname(firme[vapply(
-        lettres, function(x) x$info$titre_signature, character(1))]),
-      "Date LDL" = vapply(lettres, function(x) format(x$info$data_ldl, "%d/%m/%Y"), character(1)),
-      Extraction = vapply(lettres, function(x) .libelle_ldl_hdj("Extraction LDL", x$esito),
-                          character(1)),
-      check.names = FALSE
-    )
-    openxlsx::addWorksheet(wb, "Lettres")
-    openxlsx::writeData(wb, "Lettres", details, withFilter = TRUE)
-    openxlsx::setColWidths(wb, "Lettres", seq_len(ncol(details)), c(29, 22, 43, 26, 25, 16, 29))
-  }
-  colonnes_fiche <- c(IVT = 0L, Consultation = 0L)
-  for (nom in names(colonnes_fiche)) {
-    champs <- if (nom == "IVT") hdj$ivt_form else hdj$contact_consultation
-    openxlsx::addWorksheet(wb, nom)
-    if (nrow(champs)) {
-      ivt <- nom == "IVT"
-      tableau <- .table_champs_hdj(champs, ivt)
-      openxlsx::writeData(wb, nom, tableau, withFilter = nrow(tableau) > 1L)
-      widths <- if (ivt) c(10, 40, 64, 25, 19, 26) else c(40, 92, 24)
-      supplement <- c("Libell\u00e9 Softalmo" = 44, "Contact Softalmo" = 42, Partie = 12)
-      widths <- c(widths, unname(supplement[intersect(names(tableau), names(supplement))]))
-      colonnes_fiche[[nom]] <- ncol(tableau)
-      lignes <- seq_len(nrow(tableau)) + 1L
-      date <- if (ivt) 4L else 3L
-      contenu <- if (ivt) 3L else 2L
-      openxlsx::setColWidths(wb, nom, cols = seq_along(widths), widths = widths)
-      openxlsx::addStyle(wb, nom, openxlsx::createStyle(wrapText = TRUE, valign = "top"),
-                         rows = lignes, cols = seq_along(widths), gridExpand = TRUE)
-      if (inherits(tableau[[date]], "POSIXt")) {
-        openxlsx::addStyle(wb, nom, openxlsx::createStyle(numFmt = "dd/mm/yyyy hh:mm"),
-                           rows = lignes, cols = date, gridExpand = TRUE, stack = TRUE)
-      }
-      hauteur <- vapply(strsplit(tableau[[contenu]], "\n", fixed = TRUE), function(s) {
-        min(360, 9 + 14 * sum(pmax(1, ceiling(nchar(s, type = "width") / (widths[contenu] * 0.8)))))
-      }, numeric(1))
-      openxlsx::setRowHeights(wb, nom, rows = lignes, heights = hauteur)
-    }
-  }
-  en_tete <- openxlsx::createStyle(fgFill = "#24364B", fontColour = "#FFFFFF",
-                                      textDecoration = "bold")
-  for (nom in names(wb)) {
-    colonnes <- if (nom %in% names(colonnes_fiche)) colonnes_fiche[[nom]] else
-      if (nom == "Lettres") ncol(details) else 2L
-    if (!colonnes) next
-    openxlsx::addStyle(wb, nom, en_tete, rows = 1L, cols = seq_len(colonnes),
-                       gridExpand = TRUE)
-    openxlsx::freezePane(wb, nom, firstRow = TRUE)
-  }
-  .hdj_scrivi_xlsx(wb, file.path(lavoro, "HDJ.xlsx"))
+  .hdj_scrivi_fiche(file.path(lavoro, "HDJ.xlsx"), iep, hdj, sum(consegnabili),
+                    sum(!consegnabili), doc, lettres, fichiers, info, riferimento)
   if (!dir.create(uscita, showWarnings = FALSE)) {
     if (file.exists(uscita)) return("dossier_esiste_gia")
     return("errore_pubblicazione")

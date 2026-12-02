@@ -1,5 +1,6 @@
 source("esporta_hdj_pilota.R", encoding = "UTF-8")
-hdj <- environment(esporta_hdj_pilota)$hdj
+hdj <- environment(esporta_hdj_coorte)
+stopifnot(identical(environment(esporta_hdj_pilota), hdj))
 
 date_exemple <- as.Date("2099-01-08")
 iep <- sprintf("TEST-%02d", 1:7)
@@ -8,7 +9,7 @@ reference <- data.frame(IEP = iep, data_sejour = date_exemple)
 champs <- data.frame(
   itemdataid = "test-champ", tdate = as.POSIXct("2099-01-08 00:01", tz = "UTC"),
   libelle = "Produit injecte OG", section = "IVT OG", cdata = "Produit fictif",
-  texte_integral = "Observation fictive"
+  texte_integral = "Observation fictive", consultid = "TEST-CONTACT"
 )
 
 appels <- character()
@@ -17,7 +18,8 @@ hdj$ripristina_hdj_softalmo <- function(con, iep) {
   appels <<- c(appels, iep)
   if (iep == "TEST-03" && echec_provisoire) stop("Coupure simulee")
   list(
-    consult_id = iep, ivt_form = champs, contact_consultation = champs,
+    consult_id = iep, ivt_form = champs,
+    contact_consultation = transform(champs, section = "Examen OG", libelle = "Observation"),
     documenti_oct = data.frame(data_doc = champs$tdate, collegamento = "consultazione")
   )
 }
@@ -59,18 +61,22 @@ hdj$.schema_user_auteur <- function(con) data.frame()
 hdj$.leggi_campi_user_auteur <- function(con, autori, colonnes, nomi) {
   data.frame(firstnamealpha = "Auteur", lastnamealpha = "Exemple")
 }
-hdj$autori_ldl_pilota <- function(con, iep_coorte) NULL
 
 pilote <- tempfile("hdj-pilote-")
 sortie <- tempfile("hdj-cohorte-")
 p <- esporta_hdj_pilota(NULL, iep, reference, pilote)
-stopifnot(nrow(p$dossier) == 5L, file.exists(p$suivi$fichier))
+pilote_suivi <- openxlsx::read.xlsx(p$suivi$fichier, "Suivi HDJ", sep.names = " ")
+pilote_fiche <- hdj$.hdj_leggi_sintesi(file.path(pilote, "TEST-01"))
+stopifnot(nrow(p$dossier) == 5L, p$auteurs == 1L,
+          pilote_suivi[["Auteur LDL"]][[1L]] == "Exemple Auteur",
+          pilote_fiche[["auteur"]] == "Exemple Auteur")
 appels <- character()
 
 r <- esporta_hdj_coorte(NULL, iep, reference, sortie)
 suivi <- openxlsx::read.xlsx(r$fichier, "Suivi HDJ", sep.names = " ")
 dossier <- file.path(sortie, "TEST-01", "HDJ.xlsx")
 ivt <- openxlsx::read.xlsx(dossier, "IVT", sep.names = " ")
+consultation <- openxlsx::read.xlsx(dossier, "Consultation", sep.names = " ")
 stopifnot(r$iep == 7L, r$dossier_exportes == 6L, identical(appels, iep),
           identical(suivi$IEP, iep), suivi$LDL[[1L]] == "Oui", suivi$LDL[[2L]] == "Non",
           suivi[["Statut LDL"]][[1L]] == "DRAFT",
@@ -80,14 +86,29 @@ stopifnot(r$iep == 7L, r$dossier_exportes == 6L, identical(appels, iep),
           suivi$LDL[[3L]] == "\u00c0 v\u00e9rifier", !is.na(suivi[["Date du s\u00e9jour"]][[3L]]),
           identical(openxlsx::getSheetNames(dossier), c("Synth\u00e8se", "IVT", "Consultation")),
           ivt[["Jour du s\u00e9jour"]][[1L]] == "Oui",
-          ivt[["\u0152il"]][[1L]] == "OG")
+          ivt[["\u0152il"]][[1L]] == "OG",
+          consultation[["\u0152il"]][[1L]] == "OG",
+          consultation[["Section Softalmo"]][[1L]] == "Examen OG",
+          consultation[["Libell\u00e9 Softalmo"]][[1L]] == "Observation",
+          consultation[["Contact Softalmo"]][[1L]] == "TEST-CONTACT")
 
-unlink(file.path(sortie, "TEST-04", "OCT_01.pdf"))
+# Une révision valide est reprise. Une fiche révisée d'un autre IEP est signalée.
+fiche_02 <- file.path(sortie, "TEST-02", "HDJ.xlsx")
+revisione <- openxlsx::loadWorkbook(fiche_02)
+sintesi <- openxlsx::read.xlsx(fiche_02, "Synth\u00e8se")
+ligne <- match("Champs Consultation", sintesi$Indicateur) + 1L
+openxlsx::writeData(revisione, "Synth\u00e8se", "0", startCol = 2L, startRow = ligne,
+                    colNames = FALSE)
+openxlsx::saveWorkbook(revisione, file.path(sortie, "TEST-02", "HDJ_revisionato.xlsx"))
+stopifnot(file.copy(fiche_02, file.path(sortie, "TEST-04", "HDJ_revisionato.xlsx")))
 appels <- character()
 echec_provisoire <- FALSE
 r <- esporta_hdj_coorte(NULL, iep, reference, sortie)
 stopifnot(identical(appels, "TEST-03"), r$dossier_repris == 5L,
           r$dossier_exportes == 6L, r$dossiers_existants_a_verifier == 1L)
+suivi <- openxlsx::read.xlsx(r$fichier, "Suivi HDJ", sep.names = " ")
+stopifnot(suivi[["Donn\u00e9es Consultation"]][[2L]] == "Non",
+          suivi$LDL[[4L]] == "\u00c0 v\u00e9rifier")
 
 reference$data_sejour[[1L]] <- date_exemple + 1L
 stopifnot(inherits(try(esporta_hdj_coorte(NULL, iep, reference, sortie),
@@ -167,3 +188,66 @@ stopifnot(suivi_dates[["Date LDL"]][[1L]] == date_exemple,
           is.na(hdj$.hdj_date_finales(c(as.numeric(date_exemple), NA_real_),
                                      date_exemple)$data))
 cat("Selection de la date du sejour parmi les lettres finales verifiee.\n")
+
+# Même PDF du dossier, revendiqué par un séjour via ses dates et par l'autre
+# via un contact direct après la sortie. Un lien explicite reste prioritaire.
+preuves_oct <- data.frame(
+  contatto_selezionato = c(0L, 0L, 0L, 0L, 1L, 0L, 0L, 0L),
+  contatto_esplicito = c(0L, 0L, 0L, 0L, 1L, 1L, 0L, 0L),
+  giorno_nel_sejour = c(1L, 0L, 1L, 0L, 1L, 1L, 0L, 0L),
+  giorno_contatto_diretto = c(0L, 1L, 0L, 1L, 0L, 0L, 0L, 0L),
+  altro_sejour = c(1L, 1L, 0L, 0L, 1L, 1L, 1L, 0L)
+)
+stopifnot(identical(hdj$.hdj_classe_oct(preuves_oct), c(
+  "sejour_ambigu", "sejour_ambigu", "dossier_e_date", "giorno_consultazione",
+  "consultazione", "altra_consultazione", "dopo_dimissione", "dopo_dimissione"
+)))
+leggi_hdj <- hdj$ripristina_hdj_softalmo
+hdj$ripristina_hdj_softalmo <- function(con, iep) {
+  dossier <- leggi_hdj(con, iep)
+  i <- match(iep, c("TEST-02", "TEST-03"))
+  dossier$documenti_oct$collegamento <- hdj$.hdj_classe_oct(preuves_oct[i, , drop = FALSE])
+  dossier
+}
+sortie_oct <- tempfile("hdj-oct-ambigu-")
+resultat <- esporta_hdj_coorte(NULL, c("TEST-02", "TEST-03"), reference, sortie_oct)
+suivi <- openxlsx::read.xlsx(resultat$fichier, "Suivi HDJ")
+stopifnot(resultat$dossier_exportes == 2L,
+          identical(suivi$OCT, rep("\u00c0 v\u00e9rifier", 2L)),
+          !length(list.files(sortie_oct, pattern = "\\.pdf$", recursive = TRUE)))
+hdj$ripristina_hdj_softalmo <- leggi_hdj
+cat("Priorite du lien OCT et attribution ambigue entre deux sejours verifiees.\n")
+
+# Deux dates lisibles divergent, sans correspondance avec le séjour.
+reference$data_sejour[reference$IEP == "TEST-02"] <- date_exemple + 1L
+sortie_divergentes <- tempfile("hdj-finales-divergentes-")
+resultat <- esporta_hdj_coorte(NULL, "TEST-02", reference, sortie_divergentes)
+suivi <- openxlsx::read.xlsx(resultat$fichier, "Suivi HDJ", sep.names = " ",
+                             detectDates = TRUE, skipEmptyCols = FALSE)
+sintesi <- hdj$.hdj_leggi_sintesi(file.path(sortie_divergentes, "TEST-02"))
+stopifnot(is.na(suivi[["Date LDL"]][[1L]]),
+          grepl("dates des finales divergentes", sintesi[["detail_ldl"]], fixed = TRUE),
+          identical(suivi[["D\u00e9tail LDL"]][[1L]], sintesi[["detail_ldl"]]))
+stopifnot(hdj$.hdj_date_finales(as.numeric(c(date_exemple, date_exemple, date_exemple + 1L)),
+                                date_exemple)$stato == "date_finales_divergentes")
+
+# Le statut de présence reflète le DOCX effectivement récupéré.
+toutes_finales <- hdj$.choisi_ldl_hdj
+hdj$.choisi_ldl_hdj <- function(con, consult_id) {
+  doc <- toutes_finales(con, "TEST-02")
+  absent <- list(esito = "payload_assente", stato = "FINAL")
+  doc$esito <- "lettres_finales_incomplete"
+  doc$lettres[[2L]] <- absent
+  if (consult_id == "TEST-03") doc$lettres[[1L]] <- absent
+  doc
+}
+sortie_partielles <- tempfile("hdj-finales-partielles-")
+resultat <- esporta_hdj_coorte(NULL, c("TEST-02", "TEST-03"), reference, sortie_partielles)
+suivi <- openxlsx::read.xlsx(resultat$fichier, "Suivi HDJ", sep.names = " ")
+dossier <- file.path(sortie_partielles, "TEST-02")
+stopifnot(identical(suivi$LDL, c("Oui", "\u00c0 v\u00e9rifier")),
+          grepl("1/2 DOCX", suivi[["D\u00e9tail LDL"]][[1L]], fixed = TRUE),
+          grepl("0/2 DOCX", suivi[["D\u00e9tail LDL"]][[2L]], fixed = TRUE),
+          file.exists(file.path(dossier, "lettre_IVT_FINAL_01.docx")),
+          hdj$.fiche_hdj_complete(dossier, "TEST-02"))
+cat("Recuperation partielle et divergence des dates LDL verifiees.\n")

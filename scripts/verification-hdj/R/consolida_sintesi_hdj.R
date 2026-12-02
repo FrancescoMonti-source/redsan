@@ -1,5 +1,5 @@
 consolida_sintesi_hdj <- function(cartella, uscita = file.path(cartella, "Suivi_HDJ.xlsx"),
-                                 autori_ldl = NULL, iep_attesi = NULL,
+                                 iep_attesi = NULL,
                                  riferimento_sejour = NULL, iep_valides = NULL) {
   stopifnot(length(cartella) == 1L, !is.na(cartella), dir.exists(cartella),
             length(uscita) == 1L, !is.na(uscita), dir.exists(dirname(uscita)))
@@ -8,65 +8,42 @@ consolida_sintesi_hdj <- function(cartella, uscita = file.path(cartella, "Suivi_
     stop("Chargez cet export avec le script principal.")
   }
 
-  if (!is.null(autori_ldl)) {
-    if (!is.data.frame(autori_ldl) || !all(c("IEP", "auteur_ldl") %in% names(autori_ldl))) {
-      stop("autori_ldl deve avere le colonne IEP e auteur_ldl.")
-    }
-    autori_ldl$IEP <- trimws(as.character(autori_ldl$IEP))
-    if (anyNA(autori_ldl$IEP) || any(!nzchar(autori_ldl$IEP)) || anyDuplicated(autori_ldl$IEP)) {
-      stop("Gli IEP degli autori devono essere presenti e univoci.")
-    }
-  }
-
   da_verificare <- "\u00c0 v\u00e9rifier"
   si_no <- function(n) {
     if (is.na(n)) da_verificare else if (n > 0L) "Oui" else "Non"
   }
 
   leggi <- function(dossier) {
-    file <- file.path(dossier, c("HDJ_revisionato.xlsx", "HDJ.xlsx"))
-    file <- file[file.exists(file)]
-    if (!is.null(iep_valides) && !basename(dossier) %in% iep_valides) file <- character()
-    if (!length(file) && is.null(iep_attesi)) return(NULL)
-    tab <- if (length(file)) tryCatch(
-      openxlsx::read.xlsx(file[[1L]], "Synth\u00e8se", cols = 1:2),
-      error = function(e) NULL
-    ) else NULL
-    verifica <- !is.null(tab) && all(c("Indicateur", "Valeur") %in% names(tab)) &&
-      !anyDuplicated(tab$Indicateur) &&
-      "IEP" %in% tab$Indicateur &&
-      identical(trimws(as.character(tab$Valeur[match("IEP", tab$Indicateur)])), basename(dossier))
-    valeur <- function(nom) {
-      if (!verifica) return(NA_character_)
-      x <- trimws(as.character(tab$Valeur[match(nom, tab$Indicateur)]))
-      if (is.na(x) || !nzchar(x)) NA_character_ else x
-    }
-    numero <- function(nom) suppressWarnings(as.integer(valeur(nom)))
+    iep <- basename(dossier)
+    verificabile <- is.null(iep_valides) || iep %in% iep_valides
+    tab <- if (verificabile) .hdj_leggi_sintesi(dossier, iep) else NULL
+    if (is.null(tab) && is.null(iep_attesi)) return(NULL)
+    valore <- function(cle) if (is.null(tab)) NA_character_ else tab[[cle]]
+    numero <- function(nom) suppressWarnings(as.integer(valore(nom)))
 
-    estrazione <- valeur("Extraction LDL")
-    stato <- valeur("Statut LDL (Softalmo)")
+    estrazione <- valore("extraction_ldl")
+    stato <- valore("statut_ldl")
     if (!stato %in% c("FINAL", "DRAFT")) stato <- NA_character_
-    ldl <- if (estrazione %in% c("docx_valido", "DOCX valide")) {
+    docx <- .hdj_fichiers_ldl(valore("fichier_ldl"))
+    n_docx <- sum(!is.na(docx) & file.exists(file.path(dossier, docx)))
+    partial <- estrazione %in% c("lettres_finales_incomplete",
+                                 .libelle_ldl_hdj("Extraction LDL", "lettres_finales_incomplete"))
+    ldl <- if (estrazione %in% c("docx_valido", "DOCX valide") || (partial && n_docx > 0L)) {
       "Oui"
     } else if (estrazione %in% c("lettera_ivt_assente", "Lettre IVT absente")) "Non" else da_verificare
 
-    oct <- numero("PDF OCT")
-    oct_dubbio <- numero("PDF OCT \u00e0 v\u00e9rifier")
+    oct <- numero("oct")
+    oct_dubbio <- numero("oct_a_verifier")
     presenza_oct <- if (isTRUE(oct > 0L)) {
       "Oui"
     } else if (isTRUE(oct == 0L && oct_dubbio == 0L)) "Non" else da_verificare
 
-    auteur <- valeur("Auteur Correspondances")
-    n_finales <- numero("Nombre de lettres finales")
-    if (ldl == "Oui" && !isTRUE(n_finales > 1L) && !is.null(autori_ldl)) {
-      idx <- match(basename(dossier), autori_ldl$IEP)
-      strutturato <- trimws(as.character(autori_ldl$auteur_ldl[idx]))
-      if (!is.na(strutturato) && nzchar(strutturato)) auteur <- strutturato
-    }
+    auteur <- valore("auteur")
+    n_finales <- numero("n_finales")
     if (is.na(auteur) || grepl("confirmer|v.rifier", auteur, ignore.case = TRUE)) {
       auteur <- if (ldl == "Non") NA_character_ else da_verificare
     }
-    titre <- valeur("Titre dans la signature")
+    titre <- valore("titre")
     if (ldl == "Oui" && (is.na(titre) || identical(titre, "Ind\u00e9termin\u00e9")) &&
         exists(".leggi_ldl_docx", mode = "function")) {
       lettres <- file.path(dossier, c("lettre_IVT.docx", "lettre_IVT_DRAFT.docx"))
@@ -81,34 +58,28 @@ consolida_sintesi_hdj <- function(cartella, uscita = file.path(cartella, "Suivi_
       }
     }
 
-    data_sejour <- as.Date(valeur("Date du s\u00e9jour (fichier de cohorte)"), "%d/%m/%Y")
+    data_sejour <- as.Date(valore("date_sejour"), "%d/%m/%Y")
     if (is.na(data_sejour) && !is.null(riferimento_sejour)) {
-      data_sejour <- .date_sejour_coorte(riferimento_sejour, basename(dossier))$data
+      data_sejour <- .date_sejour_coorte(riferimento_sejour, iep)$data
     }
-    details_ldl <- if (isTRUE(n_finales > 1L)) paste(n_finales, "lettres finales") else
-      NA_character_
-    if (isTRUE(n_finales > 1L) && isTRUE(titre == "Titres divergents")) {
-      details_ldl <- paste(details_ldl, "titres de signature divergents", sep = " \u00b7 ")
-    }
-    if (isTRUE(valeur("Lecture de la date LDL") ==
-               .libelle_ldl_hdj("Lecture de la date LDL", "date_sejour_unique"))) {
-      details_ldl <- paste(details_ldl, "autre(s) date(s) hors jour du s\u00e9jour",
-                           sep = " \u00b7 ")
+    details_ldl <- valore("detail_ldl")
+    if (is.na(details_ldl)) {
+      details_ldl <- .hdj_detail_ldl(n_finales, titre, valore("lecture_ldl"), estrazione, n_docx)
     }
 
     data.frame(
-      IEP = basename(dossier),
+      IEP = iep,
       "Date du s\u00e9jour" = data_sejour,
-      "Date LDL" = as.Date(valeur("Date dans la LDL"), "%d/%m/%Y"),
-      "Dates concordantes" = valeur("Date LDL = date du s\u00e9jour"),
+      "Date LDL" = as.Date(valore("date_ldl"), "%d/%m/%Y"),
+      "Dates concordantes" = valore("concordance"),
       "Auteur LDL" = auteur,
       "Titre dans la signature" = titre,
       "Statut LDL" = stato,
-      LDL = ldl, OCT = presenza_oct, IVT = si_no(numero("Champs IVT")),
-      "Donn\u00e9es Consultation" = si_no(numero("Champs Consultation")),
+      LDL = ldl, OCT = presenza_oct, IVT = si_no(numero("ivt")),
+      "Donn\u00e9es Consultation" = si_no(numero("consultation")),
       "Nombre de lettres finales" = n_finales,
       "D\u00e9tail LDL" = details_ldl,
-      .sintesi_letta = verifica,
+      .sintesi_letta = !is.null(tab),
       check.names = FALSE
     )
   }

@@ -108,27 +108,47 @@ ripristina_hdj_softalmo <- function(con, iep) {
     )
     SELECT m.cobjectid AS id, m.tdate AS data_doc, t.cname AS tipo,
            m.fileextension AS estensione, DATALENGTH(m.imagecontent) AS byte_in_sql,
-           CASE
-             WHEN EXISTS (SELECT 1 FROM selezionati AS s WHERE s.consultid = m.cconsultid)
-               THEN 'consultazione'
-             WHEN NULLIF(LTRIM(RTRIM(m.cconsultid)), '') IS NOT NULL
-               THEN 'altra_consultazione'
-             WHEN CAST(m.tdate AS date) <= CAST(
-                    COALESCE(a.dischargedatetime, a.admitdatetime) AS date)
-               THEN 'dossier_e_date'
-             WHEN EXISTS (
-               SELECT 1 FROM selezionati AS s
-               WHERE s.admissionid = a.admissionid AND s.giorno = CAST(m.tdate AS date)
-             ) AND 1 = (
-               SELECT COUNT(*) FROM SoftalmoUser.consult AS c
-               WHERE c.dossierid = m.cdossierid AND c.tdate >= CAST(m.tdate AS date)
-                 AND c.tdate < DATEADD(day, 1, CAST(m.tdate AS date))
-             ) THEN 'giorno_consultazione'
-             ELSE 'dopo_dimissione'
-           END AS collegamento
+           CASE WHEN EXISTS (
+             SELECT 1 FROM selezionati AS s WHERE s.consultid = m.cconsultid
+           ) THEN 1 ELSE 0 END AS contatto_selezionato,
+           CASE WHEN NULLIF(LTRIM(RTRIM(m.cconsultid)), '') IS NOT NULL
+             THEN 1 ELSE 0 END AS contatto_esplicito,
+           CASE WHEN CAST(m.tdate AS date) <= CAST(
+                COALESCE(a.dischargedatetime, a.admitdatetime) AS date)
+             THEN 1 ELSE 0 END AS giorno_nel_sejour,
+           CASE WHEN contatti.n = 1 AND EXISTS (
+             SELECT 1 FROM selezionati AS s
+             WHERE s.admissionid = a.admissionid AND s.giorno = CAST(m.tdate AS date)
+           ) THEN 1 ELSE 0 END AS giorno_contatto_diretto,
+           CASE WHEN EXISTS (
+             SELECT 1 FROM SoftalmoUser.admissions AS altra
+             WHERE altra.admissionid <> a.admissionid
+               AND (altra.patientid = a.patientid OR altra.patientid = m.cdossierid)
+               AND m.tdate >= CAST(altra.admitdatetime AS date)
+               AND (
+                 m.tdate < DATEADD(day, 1, CAST(
+                   COALESCE(altra.dischargedatetime, altra.admitdatetime) AS date))
+                 OR (
+                   m.tdate < DATEADD(day, 4, CAST(
+                     COALESCE(altra.dischargedatetime, altra.admitdatetime) AS date))
+                   AND contatti.n = 1 AND contatti.admissionid = CONVERT(varchar(80), altra.admissionid)
+                   AND 1 = (
+                     SELECT COUNT(*) FROM SoftalmoUser.consult AS c
+                     WHERE c.admissionid = altra.admissionid
+                   )
+                 )
+               )
+           ) THEN 1 ELSE 0 END AS altro_sejour
     FROM SoftalmoUser.admissions AS a
     JOIN SoftalmoUser.multimedia AS m ON m.cdossierid = ?
     JOIN SoftalmoUser.MultimediaTypes AS t ON t.ctypeid = m.ctypeid
+    OUTER APPLY (
+      SELECT COUNT(*) AS n, MIN(CONVERT(varchar(80), c.admissionid)) AS admissionid
+      FROM SoftalmoUser.consult AS c
+      WHERE c.dossierid = m.cdossierid AND c.tdate >= CAST(m.tdate AS date)
+        AND c.tdate < DATEADD(day, 1, CAST(m.tdate AS date))
+        AND NULLIF(LTRIM(RTRIM(m.cconsultid)), '') IS NULL
+    ) AS contatti
     WHERE a.accountnr = ?
       AND m.tdate >= CAST(a.admitdatetime AS date)
       AND m.tdate < DATEADD(day, 4, CAST(
@@ -139,14 +159,7 @@ ripristina_hdj_softalmo <- function(con, iep) {
     ORDER BY m.tdate, m.cobjectid
   "), params = c(as.list(consult_id), list(dossiers[[1L]], iep)))
 
-  lettres <- DBI::dbGetQuery(con, paste0("
-    SELECT cbriefid, ddate, cstddocid, cstddocname AS modello,
-           cdocument AS riferimento_file, status, DATALENGTH(mattest) AS byte_mattest
-    FROM SoftalmoUser.brieven
-    WHERE cconsultid IN (", selezionati, ") AND COALESCE(isdeleted, 0) = 0
-      AND cstddocname = 'lettre IVT' AND status = 'FINAL'
-    ORDER BY ddate, cbriefid
-  "), params = as.list(consult_id))
+  documenti_oct$collegamento <- .hdj_classe_oct(documenti_oct)
   est_ivt <- grepl("\\bIVT\\b", paste(champs$section, champs$libelle), ignore.case = TRUE)
   ivt_form <- champs[est_ivt, , drop = FALSE]
   list(
@@ -156,11 +169,21 @@ ripristina_hdj_softalmo <- function(con, iep) {
     oct = subset(champs, grepl("Oogfundus", libelle, ignore.case = TRUE)),
     ivt_form = ivt_form,
     contact_consultation = champs[!est_ivt & .hdj_section_consultation(champs), , drop = FALSE],
-    documenti_oct = documenti_oct,
-    lettres = lettres
+    documenti_oct = documenti_oct
   )
 }
 
+
+# An explicit link takes precedence. Dossier-only PDFs need a single plausible stay.
+.hdj_classe_oct <- function(pdf) {
+  resultat <- rep("dopo_dimissione", nrow(pdf))
+  resultat[pdf$giorno_contatto_diretto %in% 1L] <- "giorno_consultazione"
+  resultat[pdf$giorno_nel_sejour %in% 1L] <- "dossier_e_date"
+  resultat[pdf$altro_sejour %in% 1L & resultat != "dopo_dimissione"] <- "sejour_ambigu"
+  resultat[pdf$contatto_esplicito %in% 1L] <- "altra_consultazione"
+  resultat[pdf$contatto_selezionato %in% 1L] <- "consultazione"
+  resultat
+}
 
 .hdj_contacts_sans_admission_attribuables <- function(jours) {
   !anyNA(jours) && (length(jours) == 1L ||

@@ -1,23 +1,3 @@
-.chiavi_autore_pilota <- function(con, iep) {
-  pilot <- DBI::dbGetQuery(con, "
-    SELECT DISTINCT v.caso, b.cbriefid, b.cuserid, b.status
-    FROM (VALUES (1, CAST(? AS varchar(80))), (2, CAST(? AS varchar(80))),
-                 (3, CAST(? AS varchar(80))), (4, CAST(? AS varchar(80))),
-                 (5, CAST(? AS varchar(80)))) AS v(caso, iep)
-    JOIN SoftalmoUser.admissions AS a ON a.accountnr = v.iep
-    JOIN SoftalmoUser.consult AS c ON c.admissionid = a.admissionid
-    JOIN SoftalmoUser.brieven AS b ON b.cconsultid = c.consultid
-    WHERE COALESCE(b.isdeleted, 0) = 0 AND b.cstddocname = 'lettre IVT'
-  ", params = as.list(iep))
-  scegli <- function(x) {
-    stato <- toupper(trimws(x$status))
-    final <- which(stato %in% "FINAL")
-    if (length(final) == 1L) x$cuserid[[final[[1L]]]] else
-      if (nrow(x) == 1L && identical(stato, "DRAFT")) x$cuserid[[1L]] else NA_character_
-  }
-  vapply(split(pilot, pilot$caso), scegli, character(1))
-}
-
 .schema_user_auteur <- function(con) {
   DBI::dbGetQuery(con, "
     SELECT COLUMN_NAME AS colonne, DATA_TYPE AS tipo,
@@ -59,20 +39,21 @@
   ), params = as.list(param))
 }
 
-autori_ldl_pilota <- function(con, iep_coorte) {
-  iep <- .primi_iep_hdj(iep_coorte)
-  chiavi <- unname(.chiavi_autore_pilota(con, iep)[as.character(seq_along(iep))])
-  colonnes <- .schema_user_auteur(con)
-  affichage <- function(chiave) {
-    if (is.na(chiave) || !nzchar(trimws(chiave))) return(NA_character_)
-    utente <- .leggi_campi_user_auteur(con, chiave, colonnes,
-                                      c("firstnamealpha", "lastnamealpha"))
-    if (nrow(utente) != 1L) return(NA_character_)
-    nome <- trimws(c(utente$lastnamealpha[[1L]], utente$firstnamealpha[[1L]]))
-    if (anyNA(nome) || any(!nzchar(nome))) return(NA_character_)
-    paste(nome, collapse = " ")
+.cache_auteur_hdj <- function(con) {
+  schema <- NULL
+  vus <- new.env(parent = emptyenv())
+  function(cle) {
+    cle <- trimws(cle)
+    if (is.na(cle) || !nzchar(cle)) return(NA_character_)
+    if (exists(cle, vus, inherits = FALSE)) return(get(cle, vus, inherits = FALSE))
+    if (is.null(schema)) schema <<- .schema_user_auteur(con)
+    t <- .leggi_campi_user_auteur(con, cle, schema, c("firstnamealpha", "lastnamealpha"))
+    nom <- NA_character_
+    if (nrow(t) == 1L) {
+      p <- trimws(c(t$lastnamealpha[[1L]], t$firstnamealpha[[1L]]))
+      if (!anyNA(p) && all(nzchar(p))) nom <- paste(p, collapse = " ")
+    }
+    assign(cle, nom, envir = vus)
+    nom
   }
-  distinti <- unique(chiavi)
-  nomi <- vapply(distinti, affichage, character(1), USE.NAMES = FALSE)
-  data.frame(IEP = iep, auteur_ldl = nomi[match(chiavi, distinti)])
 }

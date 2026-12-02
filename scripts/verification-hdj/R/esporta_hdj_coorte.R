@@ -1,48 +1,17 @@
 .fiche_hdj_complete <- function(dossier, iep) {
-  fiche <- file.path(dossier, "HDJ.xlsx")
-  if (!file.exists(fiche)) return(FALSE)
-  t <- tryCatch(suppressWarnings(openxlsx::read.xlsx(fiche, "Synth\u00e8se")),
-                error = function(e) NULL)
-  if (is.null(t) || !all(c("Indicateur", "Valeur") %in% names(t)) ||
-      anyDuplicated(t$Indicateur)) return(FALSE)
-  cle <- c("IEP", "PDF OCT", "Extraction LDL", "Fichier LDL")
-  if (!all(cle %in% t$Indicateur)) return(FALSE)
-  v <- as.character(t$Valeur[match(cle, t$Indicateur)])
-  if (!identical(v[[1L]], iep) || is.na(v[[2L]]) ||
-      !grepl("^[0-9]+$", v[[2L]]) || is.na(v[[3L]]) || !nzchar(v[[3L]])) return(FALSE)
-  n <- suppressWarnings(as.integer(v[[2L]]))
+  t <- .hdj_leggi_sintesi(dossier, iep)
+  if (is.null(t) || is.na(t[["oct"]]) || !grepl("^[0-9]+$", t[["oct"]]) ||
+      is.na(t[["extraction_ldl"]])) return(FALSE)
+  n <- suppressWarnings(as.integer(t[["oct"]]))
   if (is.na(n)) return(FALSE)
   pdfs <- list.files(dossier, pattern = "^OCT_[0-9]+\\.pdf$")
   if (length(pdfs) != n) return(FALSE)
 
-  doc <- character()
-  if (!is.na(v[[4L]]) || v[[3L]] %in% c("DOCX valide", "docx_valido")) {
-    if (is.na(v[[4L]])) return(FALSE)
-    doc <- strsplit(v[[4L]], "; ", fixed = TRUE)[[1L]]
-    if (!all(grepl("^lettre_IVT(_DRAFT|_FINAL_[0-9]{2,})?\\.docx$", doc)) ||
-        anyDuplicated(doc)) return(FALSE)
-  }
+  doc <- .hdj_fichiers_ldl(t[["fichier_ldl"]])
+  if (anyNA(doc) || (!length(doc) &&
+      t[["extraction_ldl"]] %in% c("DOCX valide", "docx_valido"))) return(FALSE)
   tailles <- file.info(file.path(dossier, c(pdfs, doc)))$size
   all(!is.na(tailles) & tailles > 0)
-}
-
-.cache_auteur_hdj <- function(con) {
-  schema <- NULL
-  vus <- new.env(parent = emptyenv())
-  function(cle) {
-    cle <- trimws(cle)
-    if (is.na(cle) || !nzchar(cle)) return(NA_character_)
-    if (exists(cle, vus, inherits = FALSE)) return(get(cle, vus, inherits = FALSE))
-    if (is.null(schema)) schema <<- .schema_user_auteur(con)
-    t <- .leggi_campi_user_auteur(con, cle, schema, c("firstnamealpha", "lastnamealpha"))
-    nom <- NA_character_
-    if (nrow(t) == 1L) {
-      p <- trimws(c(t$lastnamealpha[[1L]], t$firstnamealpha[[1L]]))
-      if (!anyNA(p) && all(nzchar(p))) nom <- paste(p, collapse = " ")
-    }
-    assign(cle, nom, envir = vus)
-    nom
-  }
 }
 
 .verifie_racine_hdj <- function(destinazione, iep, riferimento) {
