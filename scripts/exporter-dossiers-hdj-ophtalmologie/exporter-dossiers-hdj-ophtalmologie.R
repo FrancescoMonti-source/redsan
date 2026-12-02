@@ -1,11 +1,13 @@
+# Exporte les dossiers de contrôle HDJ d’ophtalmologie depuis Softalmo.
+# La première feuille du classeur Excel doit contenir IEP et DATE.FIN.RUM.
 # Dans RStudio, ouvrir ce fichier puis cliquer sur Source.
 lancer_hdj <- local({
   fichiers <- lapply(sys.frames(), function(cadre) get0("ofile", envir = cadre, inherits = FALSE))
   fichiers <- Filter(function(fichier) is.character(fichier) && length(fichier) == 1L,
                      fichiers)
-  if (!length(fichiers)) stop("Ouvrez lancer_hdj.R dans RStudio et cliquez sur Source.")
+  if (!length(fichiers)) stop("Ouvrez exporter-dossiers-hdj-ophtalmologie.R dans RStudio et cliquez sur Source.")
   projet <- dirname(normalizePath(tail(fichiers, 1L)[[1L]], mustWork = TRUE))
-  source(file.path(projet, "esporta_hdj_pilota.R"), local = TRUE, encoding = "UTF-8")
+  source(file.path(projet, "R", "charger_hdj.R"), local = TRUE, encoding = "UTF-8")
 
   function(fichier_cohorte = NULL, dossier = NULL, mode = NULL) {
     modes <- c("pilote", "complet", "reprise")

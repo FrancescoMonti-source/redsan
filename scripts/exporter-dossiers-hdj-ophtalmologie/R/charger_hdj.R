@@ -13,7 +13,7 @@ invisible(list2env(local({
     "dossier_hdj.R", "consolida_sintesi_hdj.R", "esporta_hdj_coorte.R", "pilote_hdj.R"
   )
   for (modulo in moduli) {
-    source(file.path(projet, "R", modulo), local = hdj, encoding = "UTF-8")
+    source(file.path(projet, modulo), local = hdj, encoding = "UTF-8")
   }
 
   mget(c("esporta_hdj_pilota", "esporta_hdj_coorte"), envir = hdj, inherits = FALSE)

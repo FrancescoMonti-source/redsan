@@ -1,4 +1,4 @@
-source("esporta_hdj_pilota.R", encoding = "UTF-8")
+source(file.path("R", "charger_hdj.R"), encoding = "UTF-8")
 hdj <- environment(esporta_hdj_coorte)
 stopifnot(identical(environment(esporta_hdj_pilota), hdj))
 

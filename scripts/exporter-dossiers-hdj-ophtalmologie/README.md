@@ -4,7 +4,7 @@ Routine interne du DIM pour préparer les dossiers de contrôle à partir de Sof
 
 ## Lancer depuis RStudio
 
-1. Ouvrir `scripts/verification-hdj/lancer_hdj.R` dans RStudio et cliquer sur **Source**.
+1. Ouvrir `scripts/exporter-dossiers-hdj-ophtalmologie/exporter-dossiers-hdj-ophtalmologie.R` dans RStudio et cliquer sur **Source**.
 2. Choisir **Pilote**, **Nouvelle extraction complète** ou **Reprendre une extraction complète**.
 3. Sélectionner le classeur Excel de cohorte, puis le dossier de destination.
 
@@ -26,7 +26,7 @@ un keystore D2IM configuré et les paquets `DBI`, `odbc`, `base64enc`, `xml2`,
 `openxlsx` et `zip`. Le script peut être ouvert sans changer le répertoire
 courant de R.
 
-Pour un appel depuis un autre script, charger `esporta_hdj_pilota.R` avec
+Pour un appel depuis un autre script, charger `R/charger_hdj.R` avec
 `source()` et utiliser `esporta_hdj_pilota()` ou `esporta_hdj_coorte()` avec
 une connexion Softalmo ouverte, un vecteur d’IEP, une table de référence
 (`IEP`, `data_sejour`) et le dossier de destination. L’appelant ferme la
@@ -69,4 +69,4 @@ destination vide. Comparer les résultats avant de remplacer les dossiers exista
 
 ## Vérifier le code sans connexion
 
-Depuis le dossier `scripts/verification-hdj`, exécuter `Rscript tests/exemple_synthetique.R`. L’exemple utilise des IEP fictifs et une connexion simulée. Il crée ses fichiers dans le dossier temporaire de R et vérifie l’export, la reprise et le suivi.
+Depuis le dossier `scripts/exporter-dossiers-hdj-ophtalmologie`, exécuter `Rscript tests/exemple_synthetique.R`. L’exemple utilise des IEP fictifs et une connexion simulée. Il crée ses fichiers dans le dossier temporaire de R et vérifie l’export, la reprise et le suivi.
