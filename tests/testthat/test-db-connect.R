@@ -50,6 +50,59 @@ test_that("db_connect forwards ICCA instance and driver options", {
   expect_identical(seen, options)
 })
 
+test_that("db_connect uses the Softalmo keystore entries and returns the connection", {
+  keys <- c("db.softalmo.srv", "db.softalmo.port", "db.softalmo.usr", "db.softalmo.pwd")
+  values <- stats::setNames(list("server.example", "1433", "test-user", "test-password"), keys)
+  connection <- structure(list(), class = "fake_connection")
+  seen <- NULL
+  testthat::local_mocked_bindings(
+    .softalmo_keystore_values = function(keys, ks_path) {
+      expect_identical(unname(keys), names(values))
+      seen$ks_path <<- ks_path
+      rev(values)
+    },
+    .softalmo_odbc_connect = function(driver, server, port, database, user,
+                                      password, tds_version) {
+      seen$options <<- list(driver, server, port, database, user, password, tds_version)
+      connection
+    },
+    .package = "redsan"
+  )
+
+  expect_identical(db_connect("softalmo"), connection)
+  expect_null(seen$ks_path)
+  default_driver <- if (.Platform$OS.type == "windows") "SQL Server" else "FreeTDS"
+  expect_identical(seen$options, list(
+    default_driver, "server.example", 1433L, "Softalmo", "test-user", "test-password", "7.4"
+  ))
+
+  expect_identical(db_connect(
+    "softalmo", driver = "custom", database = "reporting",
+    tds_version = "7.3", ks_path = "/tmp/keystore"
+  ), connection)
+  expect_identical(seen$ks_path, "/tmp/keystore")
+  expect_identical(seen$options, list(
+    "custom", "server.example", 1433L, "reporting", "test-user", "test-password", "7.3"
+  ))
+})
+
+test_that("db_connect rejects incomplete or invalid Softalmo configuration", {
+  values <- list(db.softalmo.srv = "server.example", db.softalmo.port = "1433",
+                 db.softalmo.usr = "test-user")
+  testthat::local_mocked_bindings(
+    .softalmo_keystore_values = function(...) values,
+    .softalmo_odbc_connect = function(...) stop("Unexpected database connection"),
+    .package = "redsan"
+  )
+
+  expect_error(db_connect("softalmo"), "db\\.softalmo\\.pwd.*missing or empty")
+  values$db.softalmo.pwd <- "test-password"
+  for (port in c("0", "65536", "1433.5", "invalid")) {
+    values$db.softalmo.port <- port
+    expect_error(db_connect("softalmo"), "db\\.softalmo\\.port.*valid TCP port")
+  }
+})
+
 test_that("db_connect rejects unsupported sources before connecting", {
   testthat::local_mocked_bindings(
     .cora_connect = function(...) stop("Unexpected database connection"),

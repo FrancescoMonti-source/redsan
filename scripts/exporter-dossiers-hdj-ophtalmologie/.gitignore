@@ -1,0 +1,23 @@
+# Garder les données et les exports hors du dépôt.
+/data/
+/output/
+/exports/
+/cohortes/
+/dossiers/
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+*.tsv
+*.pdf
+*.docx
+*.doc
+*.rds
+*.RData
+*.Rhistory
+*.Rproj.user/
+.cohorte_hdj.txt
+.env
+.env.*
+*.keystore
+*.ini

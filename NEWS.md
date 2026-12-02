@@ -1,5 +1,7 @@
 # redsan (development)
 
+- Add `db_connect("softalmo")` for persistent DBI access using the Softalmo
+  entries in the d2imr keystore.
 - Accept `id_type = "PATID"` or `"IPP"` in `cora_get_observations()` and
   `cora_get_diet()` to retrieve observations across a patient's CORA stays.
 - Include `ID_RSS` after `IEP` in CORA observation results.

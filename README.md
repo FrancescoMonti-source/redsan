@@ -354,9 +354,9 @@ icca_rows <- icca_query(
 
 For repeated queries or dbplyr exploration, `db_connect()` opens a persistent
 DBI connection using the same source-specific credentials and driver setup.
-It supports `"cora"` and `"icca"` (`instance = "adult"` or `"ped"`); REST
-sources such as EDSaN CT are excluded. You own the returned connection and must
-close it with `DBI::dbDisconnect()` when finished:
+It supports `"cora"`, `"icca"` (`instance = "adult"` or `"ped"`), and
+`"softalmo"`. You own the returned connection and must close it with
+`DBI::dbDisconnect()` when finished.
 
 ```r
 con <- db_connect("cora")
@@ -371,10 +371,20 @@ tryCatch(
   icca_query("SELECT TOP 10 * FROM dbo.D_Encounter", connection = con),
   finally = DBI::dbDisconnect(con)
 )
+
+con <- db_connect("softalmo")
+tryCatch(
+  DBI::dbGetQuery(con, "SELECT 1 AS ok"),
+  finally = DBI::dbDisconnect(con)
+)
 ```
 
 Additional options are forwarded to the existing factories: CORA accepts
-`ojdbc_jar` and `ks_path`; ICCA accepts `driver`, `database`, and `tds_version`.
+`ojdbc_jar` and `ks_path`. ICCA accepts `driver`, `database`, and `tds_version`.
+Softalmo reads the `db.softalmo.*` entries from the active d2imr keystore and
+opens the `Softalmo` database. It uses the `SQL Server` ODBC driver on Windows
+and FreeTDS elsewhere. You can override `driver`, `database`, `tds_version`,
+and `ks_path`.
 Queries without a supplied connection still open and close their own transient
 connection.
 

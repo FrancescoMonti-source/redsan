@@ -14,3 +14,4 @@
 ^CONTEXT\.md$
 ^docs$
 ^inst/extdata/reference/.*\.bak$
+^scripts/exporter-dossiers-hdj-ophtalmologie$
