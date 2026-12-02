@@ -2,44 +2,35 @@
 
 Routine interne du DIM pour préparer les dossiers de contrôle à partir de Softalmo. Le code est versionné ici. Les fichiers de cohorte, les exports et les identifiants de connexion restent en dehors du dépôt.
 
-## Préparer la cohorte
+## Lancer depuis RStudio
 
-Ouvrir une session RStudio qui a accès au keystore D2IM. Utiliser une version de `redsan` qui prend en charge `db_connect("softalmo")`. L’exemple ci-dessous suppose que le répertoire courant de R est la racine du dépôt redsan. Les autres paquets requis sont `DBI`, `odbc`, `base64enc`, `xml2`, `openxlsx` et `zip`.
+1. Ouvrir `scripts/verification-hdj/lancer_hdj.R` dans RStudio et cliquer sur **Source**.
+2. Choisir **Pilote**, **Nouvelle extraction complète** ou **Reprendre une extraction complète**.
+3. Sélectionner le classeur Excel de cohorte, puis le dossier de destination.
 
-```r
-source("scripts/verification-hdj/esporta_hdj_pilota.R", encoding = "UTF-8")
+Le classeur doit avoir les colonnes `IEP` et `DATE.FIN.RUM` sur sa première
+feuille. Conserver les IEP au format texte dans Excel s’ils contiennent des
+zéros initiaux. Le script lit les dates, ouvre la connexion Softalmo et la
+ferme à la fin de l’export, même en cas d’erreur.
 
-cohorte <- openxlsx::read.xlsx("chemin/vers/cohorte.xlsx", detectDates = TRUE)
-date_sejour <- cohorte[["DATE.FIN.RUM"]]
-if (is.numeric(date_sejour) && !inherits(date_sejour, "Date")) {
-  origine <- openxlsx::getDateOrigin("chemin/vers/cohorte.xlsx")
-  date_sejour <- openxlsx::convertToDate(date_sejour, origin = origine)
-}
-riferimento <- data.frame(IEP = trimws(as.character(cohorte$IEP)),
-                          data_sejour = date_sejour)
-iep_coorte <- riferimento$IEP
-```
+- **Pilote** traite les cinq premiers IEP distincts.
+- **Nouvelle extraction complète** traite toute la cohorte. Comme pour le pilote, choisir un dossier parent hors du dépôt. Le script y crée un dossier horodaté.
+- **Reprendre une extraction complète** utilise le classeur de la session précédente et le sous-dossier horodaté de cette extraction. Fermer `Suivi_HDJ.xlsx` dans Excel avant de relancer. La routine reprend les dossiers complets, réessaie les dossiers absents et signale les dossiers existants incomplets. Si une fiche `HDJ_revisionato.xlsx` existe, elle sert à la reprise et au suivi.
 
-Conserver la colonne `IEP` au format texte dans Excel si elle contient des zéros initiaux. Choisir une destination de travail autorisée en dehors du dépôt.
+Le chemin de `Suivi_HDJ.xlsx` s’affiche dans la console à la fin de l’export.
 
-## Lancer l’export
+### Prérequis
 
-Après avoir ouvert la connexion ci-dessous, lancer le pilote ou la cohorte.
+Utiliser une version de `redsan` qui prend en charge `db_connect("softalmo")`,
+un keystore D2IM configuré et les paquets `DBI`, `odbc`, `base64enc`, `xml2`,
+`openxlsx` et `zip`. Le script peut être ouvert sans changer le répertoire
+courant de R.
 
-```r
-con <- redsan::db_connect("softalmo")
-
-# Pilote sur les cinq premiers IEP distincts, dans un dossier vide
-pilote <- esporta_hdj_pilota(con, iep_coorte, riferimento, "chemin/vers/pilote_hdj")
-
-# Cohorte complète, dans un dossier distinct du pilote
-esito <- esporta_hdj_coorte(con, iep_coorte, riferimento, "chemin/vers/cohorte_hdj")
-print(esito)
-
-DBI::dbDisconnect(con)
-```
-
-Après une interruption, relancer `esporta_hdj_coorte()` avec les mêmes IEP, les mêmes dates de référence et la même destination. La routine reprend les dossiers complets et réessaie les dossiers absents. Tout dossier déjà présent mais incomplet est signalé pour vérification et conservé tel quel. Fermer `Suivi_HDJ.xlsx` dans Excel avant de relancer. Utiliser une destination vide pour une nouvelle extraction avec des règles mises à jour. Pour un dossier existant avec `HDJ_revisionato.xlsx`, la reprise contrôle cette version et le suivi lit la même fiche.
+Pour un appel depuis un autre script, charger `esporta_hdj_pilota.R` avec
+`source()` et utiliser `esporta_hdj_pilota()` ou `esporta_hdj_coorte()` avec
+une connexion Softalmo ouverte, un vecteur d’IEP, une table de référence
+(`IEP`, `data_sejour`) et le dossier de destination. L’appelant ferme la
+connexion avec `DBI::dbDisconnect()`.
 
 ## Lire les résultats
 
