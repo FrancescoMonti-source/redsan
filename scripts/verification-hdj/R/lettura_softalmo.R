@@ -3,23 +3,56 @@ ripristina_hdj_softalmo <- function(con, iep) {
             !is.na(iep), nzchar(trimws(iep)))
   iep <- trimws(iep)
 
-  consultations <- DBI::dbGetQuery(con, "
-    SELECT c.consultid, c.dossierid, c.admissionid, c.tdate AS date_consultation,
-           a.admitdatetime, a.dischargedatetime
-    FROM SoftalmoUser.admissions AS a
-    JOIN SoftalmoUser.consult AS c ON c.admissionid = a.admissionid
-    WHERE a.accountnr = ?
+  admission <- DBI::dbGetQuery(con, "
+    SELECT admissionid FROM SoftalmoUser.admissions WHERE accountnr = ?
   ", params = list(iep))
-  if (nrow(consultations) != 1L) {
-    stop(errorCondition(
-      paste0("Attesa una sola consultazione; trovate: ", nrow(consultations), "."),
-      class = "softalmo_consultazione_non_univoca", n_consultazioni = nrow(consultations)
-    ))
+  attribution_impossible <- function(motif, n = 0L) {
+    stop(errorCondition(motif, class = "softalmo_consultazione_non_univoca",
+                        motif = motif, n_consultazioni = n))
   }
-  consult_id <- consultations$consultid[[1L]]
-  stopifnot(!is.na(consult_id), nzchar(trimws(consult_id)))
-
-  champs <- DBI::dbGetQuery(con, "
+  if (nrow(admission) != 1L) {
+    attribution_impossible(if (nrow(admission)) "ammissioni_multiple" else "ammissione_assente")
+  }
+  consultations <- DBI::dbGetQuery(con, "
+    WITH admission AS (
+      SELECT admissionid, patientid, admitdatetime, dischargedatetime
+      FROM SoftalmoUser.admissions WHERE accountnr = ?
+    ), directs AS (
+      SELECT c.consultid, c.dossierid, c.admissionid, c.tdate AS date_consultation,
+             a.admitdatetime, a.dischargedatetime, 1 AS direct,
+             CONVERT(char(10), c.tdate, 23) AS jour_contact,
+             COUNT(*) OVER () AS n_directs,
+             CASE WHEN CAST(c.tdate AS date) BETWEEN CAST(a.admitdatetime AS date)
+               AND CAST(COALESCE(a.dischargedatetime, a.admitdatetime) AS date)
+               THEN 1 ELSE 0 END AS dans_sejour
+      FROM admission AS a JOIN SoftalmoUser.consult AS c ON c.admissionid = a.admissionid
+    )
+    SELECT * FROM directs WHERE n_directs = 1 OR dans_sejour = 1
+    UNION ALL
+    SELECT c.consultid, c.dossierid, c.admissionid, c.tdate,
+           a.admitdatetime, a.dischargedatetime, 0,
+           CONVERT(char(10), c.tdate, 23), 0, 1
+    FROM admission AS a JOIN SoftalmoUser.consult AS c ON c.dossierid = a.patientid
+    WHERE NOT EXISTS (SELECT 1 FROM directs)
+      AND NULLIF(LTRIM(RTRIM(c.admissionid)), '') IS NULL
+      AND c.tdate >= CAST(a.admitdatetime AS date)
+      AND c.tdate < DATEADD(day, 1, CAST(
+          COALESCE(a.dischargedatetime, a.admitdatetime) AS date))
+    ORDER BY date_consultation, consultid
+  ", params = list(iep))
+  if (!nrow(consultations)) attribution_impossible("consultazione_non_attribuita")
+  if (any(consultations$direct == 0L) &&
+      !.hdj_contacts_sans_admission_attribuables(consultations$jour_contact)) {
+    attribution_impossible("candidate_senza_ammissione_multiple", nrow(consultations))
+  }
+  dossiers <- unique(trimws(consultations$dossierid))
+  if (anyDuplicated(consultations$consultid) || length(dossiers) != 1L ||
+      is.na(dossiers[[1L]]) || !nzchar(dossiers[[1L]])) {
+    attribution_impossible("consultazioni_incoerenti", nrow(consultations))
+  }
+  consult_id <- consultations$consultid
+  stopifnot(!anyNA(consult_id), all(nzchar(trimws(consult_id))))
+  leggi_champs <- function(id) DBI::dbGetQuery(con, "
     WITH saisie AS (
       SELECT itemdataid, itemid, tdate, validated, cdata, mdata
       FROM SoftalmoUser.itemdata
@@ -27,50 +60,76 @@ ripristina_hdj_softalmo <- function(con, iep) {
     ),
     arbre AS (
       SELECT DISTINCT i.itemid AS champ_id, i.parentid,
-             CAST(i.itemname AS nvarchar(512)) AS libelle, 0 AS niveau
+             CAST(i.itemname AS nvarchar(255)) AS libelle, 0 AS niveau
       FROM saisie AS s
       JOIN SoftalmoUser.items AS i ON i.itemid = s.itemid
       UNION ALL
       SELECT a.champ_id, p.parentid,
-             CAST(p.itemname AS nvarchar(512)), a.niveau + 1
+             CAST(p.itemname AS nvarchar(255)), a.niveau + 1
       FROM arbre AS a
       JOIN SoftalmoUser.items AS p ON p.itemid = a.parentid
       WHERE a.niveau < 12
     )
-    SELECT s.itemdataid, s.itemid, s.tdate, s.validated, s.cdata,
-           CAST(i.itemname AS nvarchar(512)) AS libelle,
-           CAST(p.itemname AS nvarchar(512)) AS section,
+    SELECT s.itemdataid, s.itemid, s.tdate, s.validated, CAST(s.cdata AS nvarchar(255)) AS cdata,
+           CAST(i.itemname AS nvarchar(255)) AS libelle,
+           CAST(p.itemname AS nvarchar(255)) AS section,
            CASE WHEN EXISTS (
              SELECT 1 FROM arbre AS a
              WHERE a.champ_id = s.itemid AND a.libelle LIKE '%Consultation%'
            ) THEN 1 ELSE 0 END AS dossier_consultation,
-           CAST(s.mdata AS nvarchar(max)) AS texte_integral
+           CAST(s.mdata AS nvarchar(255)) AS texte_integral,
+           DATALENGTH(CAST(s.cdata AS nvarchar(max))) AS byte_valore,
+           DATALENGTH(CAST(s.mdata AS nvarchar(max))) AS byte_testo
     FROM saisie AS s
     LEFT JOIN SoftalmoUser.items AS i ON i.itemid = s.itemid
     LEFT JOIN SoftalmoUser.items AS p ON p.itemid = i.parentid
     ORDER BY s.tdate, i.norder, s.itemdataid
-  ", params = list(consult_id))
+  ", params = list(id))
 
-  documenti_oct <- DBI::dbGetQuery(con, "
+  champs <- do.call(rbind, lapply(consult_id, function(id) {
+    t <- leggi_champs(id)
+    for (colonne in list(c("cdata", "byte_valore"), c("texte_integral", "byte_testo"))) {
+      lunghe <- which(t[[colonne[[2L]]]] > 510L)
+      fonte <- if (colonne[[1L]] == "cdata") "cdata" else "mdata"
+      for (i in lunghe) {
+        t[[colonne[[1L]]]][i] <- .hdj_texte_long(con, id, t$itemdataid[i],
+                                                  fonte, t[[colonne[[2L]]]][i])
+      }
+    }
+    t$consultid <- rep(id, nrow(t))
+    t
+  }))
+
+  selezionati <- paste(rep("?", length(consult_id)), collapse = ", ")
+  documenti_oct <- DBI::dbGetQuery(con, paste0("
+    WITH selezionati AS (
+      SELECT consultid, admissionid, CAST(tdate AS date) AS giorno
+      FROM SoftalmoUser.consult WHERE consultid IN (", selezionati, ")
+    )
     SELECT m.cobjectid AS id, m.tdate AS data_doc, t.cname AS tipo,
            m.fileextension AS estensione, DATALENGTH(m.imagecontent) AS byte_in_sql,
            CASE
-             WHEN m.cconsultid = c.consultid THEN 'consultazione'
+             WHEN EXISTS (SELECT 1 FROM selezionati AS s WHERE s.consultid = m.cconsultid)
+               THEN 'consultazione'
+             WHEN NULLIF(LTRIM(RTRIM(m.cconsultid)), '') IS NOT NULL
+               THEN 'altra_consultazione'
+             WHEN CAST(m.tdate AS date) <= CAST(
+                    COALESCE(a.dischargedatetime, a.admitdatetime) AS date)
+               THEN 'dossier_e_date'
              WHEN EXISTS (
-               SELECT 1 FROM SoftalmoUser.consult AS mc
-               WHERE mc.consultid = m.cconsultid
-                 AND mc.admissionid = a.admissionid AND mc.dossierid = c.dossierid
-             ) THEN 'stessa_ammissione'
-             WHEN NULLIF(LTRIM(RTRIM(m.cconsultid)), '') IS NOT NULL THEN 'altra_consultazione'
-             WHEN CAST(m.tdate AS date) > CAST(
-                  COALESCE(a.dischargedatetime, a.admitdatetime) AS date) THEN 'dopo_dimissione'
-             ELSE 'dossier_e_date'
+               SELECT 1 FROM selezionati AS s
+               WHERE s.admissionid = a.admissionid AND s.giorno = CAST(m.tdate AS date)
+             ) AND 1 = (
+               SELECT COUNT(*) FROM SoftalmoUser.consult AS c
+               WHERE c.dossierid = m.cdossierid AND c.tdate >= CAST(m.tdate AS date)
+                 AND c.tdate < DATEADD(day, 1, CAST(m.tdate AS date))
+             ) THEN 'giorno_consultazione'
+             ELSE 'dopo_dimissione'
            END AS collegamento
-    FROM SoftalmoUser.consult AS c
-    JOIN SoftalmoUser.admissions AS a ON a.admissionid = c.admissionid
-    JOIN SoftalmoUser.multimedia AS m ON m.cdossierid = c.dossierid
+    FROM SoftalmoUser.admissions AS a
+    JOIN SoftalmoUser.multimedia AS m ON m.cdossierid = ?
     JOIN SoftalmoUser.MultimediaTypes AS t ON t.ctypeid = m.ctypeid
-    WHERE c.consultid = ? AND a.accountnr = ?
+    WHERE a.accountnr = ?
       AND m.tdate >= CAST(a.admitdatetime AS date)
       AND m.tdate < DATEADD(day, 4, CAST(
           COALESCE(a.dischargedatetime, a.admitdatetime) AS date))
@@ -78,29 +137,68 @@ ripristina_hdj_softalmo <- function(con, iep) {
       AND LOWER(REPLACE(LTRIM(RTRIM(m.fileextension)), '.', '')) = 'pdf'
       AND DATALENGTH(m.imagecontent) > 0
     ORDER BY m.tdate, m.cobjectid
-  ", params = list(consult_id, iep))
+  "), params = c(as.list(consult_id), list(dossiers[[1L]], iep)))
 
-  lettres <- DBI::dbGetQuery(con, "
+  lettres <- DBI::dbGetQuery(con, paste0("
     SELECT cbriefid, ddate, cstddocid, cstddocname AS modello,
            cdocument AS riferimento_file, status, DATALENGTH(mattest) AS byte_mattest
     FROM SoftalmoUser.brieven
-    WHERE cconsultid = ? AND COALESCE(isdeleted, 0) = 0
+    WHERE cconsultid IN (", selezionati, ") AND COALESCE(isdeleted, 0) = 0
       AND cstddocname = 'lettre IVT' AND status = 'FINAL'
     ORDER BY ddate, cbriefid
-  ", params = list(consult_id))
-
-  ivt_form <- subset(champs,
-    grepl("\\bIVT\\b", paste(section, libelle), ignore.case = TRUE))
+  "), params = as.list(consult_id))
+  est_ivt <- grepl("\\bIVT\\b", paste(champs$section, champs$libelle), ignore.case = TRUE)
+  ivt_form <- champs[est_ivt, , drop = FALSE]
   list(
     consultations = consultations,
     consult_id = consult_id,
     champs = champs,
     oct = subset(champs, grepl("Oogfundus", libelle, ignore.case = TRUE)),
     ivt_form = ivt_form,
-    contact_consultation = subset(champs, dossier_consultation == 1L),
+    contact_consultation = champs[!est_ivt & .hdj_section_consultation(champs), , drop = FALSE],
     documenti_oct = documenti_oct,
     lettres = lettres
   )
+}
+
+
+.hdj_contacts_sans_admission_attribuables <- function(jours) {
+  !anyNA(jours) && (length(jours) == 1L ||
+                    (length(jours) == 2L && jours[[1L]] == jours[[2L]]))
+}
+
+.hdj_section_consultation <- function(champs) {
+  section <- trimws(gsub("[[:space:]]+", " ", champs$section))
+  # Ces rubriques figurent dans Consultation dans Softalmo, hors de son arbre SQL.
+  clinique <- grepl(paste0(
+    "(^| )(R[e\u00e9]fraction( subjective| objective)?|Correction port\u00e9e|",
+    "Items de recopie OD-OG|EC1VERRES)$"
+  ), section, ignore.case = TRUE)
+  champs$dossier_consultation %in% 1L | clinique
+}
+
+.hdj_texte_long <- function(con, consultid, itemdataid, fonte, taille) {
+  stopifnot(fonte %in% c("cdata", "mdata"))
+  blocs <- DBI::dbGetQuery(con, paste0("
+    WITH contenu AS (
+      SELECT CONVERT(varbinary(max), CAST(", fonte, " AS nvarchar(max))) AS texte
+      FROM SoftalmoUser.itemdata WHERE consultid = ? AND itemdataid = ?
+    ), positions AS (
+      SELECT 1 AS pos
+      UNION ALL SELECT pos + 240 FROM positions WHERE pos + 240 <= ?
+    )
+    SELECT CONVERT(varchar(480), SUBSTRING(c.texte, p.pos, 240), 2) AS fragment
+    FROM contenu AS c CROSS JOIN positions AS p ORDER BY p.pos
+    OPTION (MAXRECURSION 0)
+  "), params = list(consultid, itemdataid, taille))
+  stopifnot(!anyNA(blocs$fragment))
+  hex <- paste0(blocs$fragment, collapse = "")
+  stopifnot(nchar(hex) == 2 * taille, grepl("^[0-9A-Fa-f]+$", hex))
+  pos <- seq.int(1L, nchar(hex), by = 2L)
+  byte <- as.raw(strtoi(substring(hex, pos, pos + 1L), base = 16L))
+  texte <- iconv(list(byte), from = "UTF-16LE", to = "UTF-8")
+  stopifnot(!is.na(texte))
+  texte
 }
 
 .softalmo_pdf_bytes <- function(x) {

@@ -57,7 +57,8 @@ consolida_sintesi_hdj <- function(cartella, uscita = file.path(cartella, "Suivi_
     } else if (isTRUE(oct == 0L && oct_dubbio == 0L)) "Non" else da_verificare
 
     auteur <- valeur("Auteur Correspondances")
-    if (ldl == "Oui" && !is.null(autori_ldl)) {
+    n_finales <- numero("Nombre de lettres finales")
+    if (ldl == "Oui" && !isTRUE(n_finales > 1L) && !is.null(autori_ldl)) {
       idx <- match(basename(dossier), autori_ldl$IEP)
       strutturato <- trimws(as.character(autori_ldl$auteur_ldl[idx]))
       if (!is.na(strutturato) && nzchar(strutturato)) auteur <- strutturato
@@ -84,6 +85,17 @@ consolida_sintesi_hdj <- function(cartella, uscita = file.path(cartella, "Suivi_
     if (is.na(data_sejour) && !is.null(riferimento_sejour)) {
       data_sejour <- .date_sejour_coorte(riferimento_sejour, basename(dossier))$data
     }
+    details_ldl <- if (isTRUE(n_finales > 1L)) paste(n_finales, "lettres finales") else
+      NA_character_
+    if (isTRUE(n_finales > 1L) && isTRUE(titre == "Titres divergents")) {
+      details_ldl <- paste(details_ldl, "titres de signature divergents", sep = " \u00b7 ")
+    }
+    if (isTRUE(valeur("Lecture de la date LDL") ==
+               .libelle_ldl_hdj("Lecture de la date LDL", "date_sejour_unique"))) {
+      details_ldl <- paste(details_ldl, "autre(s) date(s) hors jour du s\u00e9jour",
+                           sep = " \u00b7 ")
+    }
+
     data.frame(
       IEP = basename(dossier),
       "Date du s\u00e9jour" = data_sejour,
@@ -94,6 +106,8 @@ consolida_sintesi_hdj <- function(cartella, uscita = file.path(cartella, "Suivi_
       "Statut LDL" = stato,
       LDL = ldl, OCT = presenza_oct, IVT = si_no(numero("Champs IVT")),
       "Donn\u00e9es Consultation" = si_no(numero("Champs Consultation")),
+      "Nombre de lettres finales" = n_finales,
+      "D\u00e9tail LDL" = details_ldl,
       .sintesi_letta = verifica,
       check.names = FALSE
     )
@@ -113,7 +127,7 @@ consolida_sintesi_hdj <- function(cartella, uscita = file.path(cartella, "Suivi_
   openxlsx::writeData(wb, "Suivi HDJ", suivi, headerStyle = en_tete, withFilter = TRUE)
   openxlsx::setRowHeights(wb, "Suivi HDJ", 1L, 30)
   openxlsx::setColWidths(wb, "Suivi HDJ", seq_len(ncol(suivi)),
-                          c(17, 17, 16, 17, 25, 20, 13, 11, 11, 11, 19))
+                          c(17, 17, 16, 17, 25, 20, 13, 11, 11, 11, 19, 17, 46))
   openxlsx::addStyle(wb, "Suivi HDJ", date, rows = seq_len(nrow(suivi)) + 1L,
                      cols = 2:3, gridExpand = TRUE)
   openxlsx::freezePane(wb, "Suivi HDJ", firstRow = TRUE)

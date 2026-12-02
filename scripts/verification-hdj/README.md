@@ -48,6 +48,28 @@ Après une interruption, relancer `esporta_hdj_coorte()` avec les mêmes IEP, le
 - La date de séjour est celle du fichier de cohorte (`DATE.FIN.RUM`), comparée à la date lue dans la lettre. L’horodatage IVT indique la saisie du champ dans Softalmo.
 - L’auteur vient du compte Softalmo. Le titre dans la signature vient du texte de la lettre. Le suivi conserve le statut de la lettre, y compris `DRAFT`.
 
+Pour réextraire un sous-ensemble déjà exporté avec de nouvelles règles, appeler
+esporta_hdj_coorte() avec ses IEP, les dates de référence et une nouvelle
+destination vide. Comparer les résultats avant de remplacer les dossiers existants.
+
+### Rattachement des données Softalmo
+
+- Un contact directement lié à la venue est conservé même si son jour diffère de
+  la date administrative. En présence de plusieurs contacts directs, seuls ceux
+  des dates du séjour sont lus. Sans contact direct, les contacts dépourvus de
+  rattachement sont recherchés par dossier et dates du séjour. Un contact unique
+  ou deux contacts du même jour peuvent être retenus ensemble.
+- Un PDF OCT lié uniquement au dossier et daté après la sortie peut être retenu
+  le jour d’un contact direct sélectionné, dans la fenêtre de recherche et si
+  le dossier n’a qu’un contact ce jour-là.
+- Les onglets de champs affichent le libellé original Softalmo à côté du libellé
+  français et donnent le contact d’origine.
+- Si plusieurs lettres FINAL sont liées aux contacts retenus, chacune est
+  exportée et documentée dans l’onglet Lettres. La date de LDL du séjour est
+  renseignée si toutes les lettres donnent la même date lisible dans leur corps.
+  Si leurs dates sont toutes lisibles et diffèrent, celle du séjour est retenue
+  si elle figure dans une seule finale. Toutes les finales restent dans le dossier.
+
 ## Vérifier le code sans connexion
 
 Depuis le dossier `scripts/verification-hdj`, exécuter `Rscript tests/exemple_synthetique.R`. L’exemple utilise des IEP fictifs et une connexion simulée. Il crée ses fichiers dans le dossier temporaire de R et vérifie l’export, la reprise et le suivi.

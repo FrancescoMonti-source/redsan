@@ -16,9 +16,11 @@
   if (length(pdfs) != n) return(FALSE)
 
   doc <- character()
-  if (v[[3L]] %in% c("DOCX valide", "docx_valido")) {
-    if (!v[[4L]] %in% c("lettre_IVT.docx", "lettre_IVT_DRAFT.docx")) return(FALSE)
-    doc <- v[[4L]]
+  if (!is.na(v[[4L]]) || v[[3L]] %in% c("DOCX valide", "docx_valido")) {
+    if (is.na(v[[4L]])) return(FALSE)
+    doc <- strsplit(v[[4L]], "; ", fixed = TRUE)[[1L]]
+    if (!all(grepl("^lettre_IVT(_DRAFT|_FINAL_[0-9]{2,})?\\.docx$", doc)) ||
+        anyDuplicated(doc)) return(FALSE)
   }
   tailles <- file.info(file.path(dossier, c(pdfs, doc)))$size
   all(!is.na(tailles) & tailles > 0)

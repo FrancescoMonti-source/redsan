@@ -93,3 +93,77 @@ reference$data_sejour[[1L]] <- date_exemple + 1L
 stopifnot(inherits(try(esporta_hdj_coorte(NULL, iep, reference, sortie),
                        silent = TRUE), "try-error"))
 cat("Pilote, export et reprise verifies avec des donnees synthetiques.\n")
+
+# Deux finales d'une meme venue avec une date commune et des titres differents.
+document <- file.path(racine_docx, "word", "document.xml")
+writeLines(sub("Madame Exemple", "Docteur Exemple", readLines(document)), document)
+archive_b <- tempfile(fileext = ".zip")
+zip::zipr(archive_b, c("[Content_Types].xml", "_rels/.rels", "word/document.xml"),
+          root = racine_docx, mode = "mirror")
+byte_b <- readBin(archive_b, "raw", file.info(archive_b)$size)
+hdj$.choisi_ldl_hdj <- function(con, consult_id) {
+  if (consult_id != "TEST-02") return(list(esito = "lettera_ivt_assente"))
+  lettre <- function(contenu, heure) {
+    list(esito = "docx_valido", byte = contenu, stato = "FINAL",
+         cle_auteur = "test-auteur", contact = consult_id, date_softalmo = heure)
+  }
+  list(esito = "docx_valido", stato = "FINAL",
+       lettres = list(lettre(byte, "2099-01-08 10:00:00"),
+                      lettre(byte_b, "2099-01-08 11:00:00")))
+}
+sortie_finales <- tempfile("hdj-finales-")
+resultat <- esporta_hdj_coorte(NULL, c("TEST-02", "TEST-03"), reference, sortie_finales)
+dossier_finales <- file.path(sortie_finales, "TEST-02")
+fiche <- file.path(dossier_finales, "HDJ.xlsx")
+lettres <- openxlsx::read.xlsx(fiche, "Lettres", sep.names = " ")
+suivi <- openxlsx::read.xlsx(resultat$fichier, "Suivi HDJ", sep.names = " ",
+                             detectDates = TRUE)
+stopifnot(resultat$dossier_exportes == 2L, identical(suivi$LDL, c("Oui", "Non")),
+          suivi[["Date LDL"]][[1L]] == date_exemple,
+          suivi[["Nombre de lettres finales"]][[1L]] == 2L,
+          suivi[["Titre dans la signature"]][[1L]] == "Titres divergents",
+          identical(lettres[["Titre dans la signature"]], c("Madame", "Docteur")),
+          all(file.exists(file.path(dossier_finales, lettres$Fichier))),
+          hdj$.fiche_hdj_complete(dossier_finales, "TEST-02"))
+unlink(file.path(dossier_finales, lettres$Fichier[[2L]]))
+stopifnot(!hdj$.fiche_hdj_complete(dossier_finales, "TEST-02"))
+cat("Export et date commune de deux lettres finales verifies.\n")
+
+sections <- data.frame(
+  section = c("Oogfundus", "Subj.refractie\r\nR\u00e9fraction subjective",
+              "Objectieve refractie\r\nR\u00e9fraction objective", "Refractie\r\nREFRACTION",
+              "New folder\r\n0. Items de recopie OD-OG", "New folder\r\nEC1VERRES",
+              "Eigen corr. 1\r\nCorrection port\u00e9e", "BLOC", "IVT OG", NA),
+  dossier_consultation = c(1L, rep(0L, 9L))
+)
+stopifnot(identical(hdj$.hdj_section_consultation(sections),
+                    c(rep(TRUE, 7L), rep(FALSE, 3L))))
+cat("Classification des rubriques de consultation verifiee.\n")
+
+jour <- "2099-01-08"
+attribuable <- hdj$.hdj_contacts_sans_admission_attribuables
+stopifnot(attribuable(jour), attribuable(rep(jour, 2L)),
+          !attribuable(c(jour, "2099-01-09")), !attribuable(rep(jour, 3L)),
+          !attribuable(c(jour, NA_character_)), !attribuable(character()))
+cat("Attribution de deux contacts sans admission le meme jour verifiee.\n")
+
+# Deux dates differentes, une seule correspond au sejour.
+writeLines(sub("08/01/2099", "08/03/2099", readLines(document)), document)
+archive_c <- tempfile(fileext = ".zip")
+zip::zipr(archive_c, c("[Content_Types].xml", "_rels/.rels", "word/document.xml"),
+          root = racine_docx, mode = "mirror")
+byte_b <- readBin(archive_c, "raw", file.info(archive_c)$size)
+sortie_dates <- tempfile("hdj-finales-dates-")
+dates <- esporta_hdj_coorte(NULL, "TEST-02", reference, sortie_dates)
+suivi_dates <- openxlsx::read.xlsx(dates$fichier, "Suivi HDJ", sep.names = " ",
+                                   detectDates = TRUE)
+stopifnot(suivi_dates[["Date LDL"]][[1L]] == date_exemple,
+          suivi_dates[["Dates concordantes"]][[1L]] == "Oui",
+          grepl("hors jour", suivi_dates[["D\u00e9tail LDL"]][[1L]], fixed = TRUE),
+          length(list.files(file.path(sortie_dates, "TEST-02"),
+                            pattern = "\\.docx$")) == 2L,
+          is.na(hdj$.hdj_date_finales(as.numeric(date_exemple + c(1L, 2L)),
+                                     date_exemple)$data),
+          is.na(hdj$.hdj_date_finales(c(as.numeric(date_exemple), NA_real_),
+                                     date_exemple)$data))
+cat("Selection de la date du sejour parmi les lettres finales verifiee.\n")
