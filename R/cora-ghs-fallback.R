@@ -367,6 +367,12 @@
   rss$CALCUL_OK <- rss$NIVEAU_CALCULE == rss$NIVEAU_ACTUEL
   rss$GHM_REPLI <- ifelse(is.na(rss$NIVEAU_REPLI), NA_character_,
                           paste0(rss$RACINE, rss$NIVEAU_REPLI))
+  # J (ambulatory), T (very short stay), Z (root without levels) and E (death)
+  # do not depend on complications: removing one leaves the GHM as it is.
+  # Levels A-D (CMD 14, 15, 25) do depend on them and stay unknown.
+  no_levels <- substr(rss$GHM, 6, 6) %in% c("J", "T", "Z", "E") &
+    !rss$RETIRE_EN_DP_DR
+  rss$GHM_REPLI[no_levels] <- rss$GHM[no_levels]
 
   keys <- data.frame(KEY = rss$ID_RSS, GHM = rss$GHM,
                      DATE = as.Date(rss$DATE_FIN), stringsAsFactors = FALSE)
@@ -482,9 +488,9 @@
 #'   With `id_type = "EVTID"`, `EVTID` comes first. A stay with no RSS in
 #'   CORA gives no row.
 #'
-#' @details Not handled, and left with `NA` levels: GHM whose sixth character
-#'   is not 1 to 4 (CMD 14, 15 and 25 use A to D; J, T, Z and E have no
-#'   levels). Lists D-387 and D-389 (roots 09C23 to 09C27) are named but not
+#' @details GHM ending in J, T, Z or E have no severity level: they keep their
+#'   GHM and GHS, with a gap of 0 and `NA` levels. GHM of CMD 14, 15 and 25
+#'   (levels A to D) are not handled: their fallback is `NA`. Lists D-387 and D-389 (roots 09C23 to 09C27) are named but not
 #'   printed in the 2025 and 2026 manuals, so they are missing. An RSS ending
 #'   on a date no version covers (before 1 March 2025) stops the call. The
 #'   result holds stay numbers: it stays at the hospital.
