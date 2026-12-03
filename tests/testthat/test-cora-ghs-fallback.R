@@ -204,3 +204,30 @@ test_that("cora_ghs_tariff returns both GHS of an art. 6 GHM", {
   expect_identical(out$CODE_GHS, c("202", "302", "102"))
   expect_identical(out$NB_GHS, c(2L, 2L, 1L))
 })
+
+test_that("a stay in the monorum UHCD GHS of its root keeps it", {
+  # 5000 is shared by every level of 01M04, as an annex 1 ter GHS is.
+  out <- redsan:::.ghs_fallback_compute(
+    ghs_rss("1", ghs = "5000", amount = "500"),
+    tibble::tibble(ID_RSS = "1", CODE = "E43"),
+    ghs_tariffs(), remove = "E43"
+  )
+  expect_identical(out$GHM_REPLI, "01M041")
+  expect_identical(out$GHS_REPLI, "5000")
+  expect_identical(out$ECART_GHS, 0)
+  expect_true(out$REGLE_OK)
+})
+
+test_that("a level-1 intermediate GHS does not catch a stay with one GHS", {
+  # As 10M19 in 2026: level 1 has a regular GHS and an annex 1 bis one.
+  tariffs <- rbind(ghs_tariffs(), data.frame(
+    GHM = "01M041", CODE_GHS = "111", PRIX = "300", HAUT = "1",
+    TARIF_BORNE = NA, DATE_DEBUT = "2026-01-01", DATE_FIN = "2026-12-31"
+  ))
+  out <- redsan:::.ghs_fallback_compute(
+    ghs_rss("1"), tibble::tibble(ID_RSS = "1", CODE = "E43"),
+    tariffs, remove = "E43"
+  )
+  expect_identical(out$GHS_REPLI, "101")
+  expect_identical(out$NB_GHS_REPLI_CANDIDATS, 2L)
+})
