@@ -54,6 +54,10 @@ test_that("fallback level follows the complications that remain", {
   expect_identical(out$CMA_RESTANTES, c("", "D62", "", "D62", "", ""))
   expect_identical(out$GHS_REPLI, c("101", "102", "101", "103", "102", "101"))
   expect_identical(out$ECART_GHS[1:2], c(4000, 3000))
+  # tariff against tariff, whatever CORA's amount
+  odd <- redsan:::.ghs_fallback_compute(ghs_rss("1", amount = "4600"),
+                                        diags[1, ], ghs_tariffs(), remove = "E43")
+  expect_identical(odd$ECART_GHS, 4000)
   expect_true(all(out$REGLE_OK))
 })
 

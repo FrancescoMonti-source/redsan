@@ -413,11 +413,12 @@
     dplyr::coalesce(rss$TB_ACTUEL, 0)
   rss$EXH_REPLI <- pmax(rss$NUITEES - rss$HAUT_REPLI, 0) *
     dplyr::coalesce(rss$TB_REPLI, 0)
-  rss$ECART_GHS <- rss$MONTANT_GHS - rss$TARIF_GHS_REPLI
-  rss$ECART_AVEC_EXH <- (rss$MONTANT_GHS + rss$EXH_ACTUEL_CALCULE) -
+  # Tariff against tariff: CORA's amount can carry adjustments the fallback
+  # stay would carry too, which a tariff does not show.
+  rss$ECART_GHS <- rss$TARIF_GHS_ACTUEL - rss$TARIF_GHS_REPLI
+  rss$ECART_AVEC_EXH <- (rss$TARIF_GHS_ACTUEL + rss$EXH_ACTUEL_CALCULE) -
     (rss$TARIF_GHS_REPLI + rss$EXH_REPLI)
-  # Same GHS before and after: nothing is lost, even where CORA's amount is
-  # not the tariff (its amount minus the tariff is not a loss).
+  # Same GHS before and after: nothing is lost.
   same <- kept | (!is.na(rss$GHS_REPLI) & rss$GHS_REPLI == rss$GHS)
   rss$ECART_GHS[same] <- 0
   rss$ECART_AVEC_EXH[same] <- 0
@@ -475,7 +476,9 @@
 #'   `CMA_RESTANTES` (the complications that hold it); `GHM_REPLI`,
 #'   `GHS_REPLI`, `TARIF_GHS_REPLI`, `NB_GHS_REPLI_CANDIDATS`; `REGLE_OK`
 #'   (`TRUE` when the current GHS is found among the GHS of its GHM);
-#'   `EXH_ACTUEL_CALCULE`, `EXH_REPLI`; `ECART_GHS` and `ECART_AVEC_EXH`.
+#'   `EXH_ACTUEL_CALCULE`, `EXH_REPLI`; `ECART_GHS` (current GHS tariff minus
+#'   fallback GHS tariff) and `ECART_AVEC_EXH` (the same with each GHS's
+#'   high-stay supplement). Both are 0 when the GHS does not change.
 #'   With `id_type = "EVTID"`, `EVTID` comes first. A stay with no RSS in
 #'   CORA gives no row.
 #'
