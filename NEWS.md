@@ -1,5 +1,12 @@
 # redsan (development)
 
+- Add `cora_ghs_fallback()`: for CORA stays, the GHS and tariff each RSS would
+  fall to if some diagnosis codes were removed, next to the current GHS amount.
+  The severity level is recomputed from the GHM manual tables of the RSS year
+  (2026 shipped in `inst/extdata/ghm-cma/`), and `CALCUL_OK` says whether the
+  rules find CORA's actual level. `cora_ghs_tariff()` prices any GHM on a date.
+  `tools/build_ghm_cma_tables.py` builds the tables of a new year from the
+  manual.
 - Add `db_connect("softalmo")` for persistent DBI access using the Softalmo
   entries in the d2imr keystore.
 - Accept `id_type = "PATID"` or `"IPP"` in `cora_get_observations()` and
