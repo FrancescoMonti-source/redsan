@@ -100,15 +100,60 @@ test_that("GHM outside levels 1 to 4 are left without levels", {
   expect_true(is.na(out$GHS_REPLI))
 })
 
-test_that("a year without tables stops the call", {
+test_that("a date no grouping version covers stops the call", {
+  # V2025 starts on 1 March 2025: February 2025 belongs to V2024.
   expect_error(
     redsan:::.ghs_fallback_compute(
-      ghs_rss("1", end = "2019-06-30"),
+      ghs_rss("1", end = "2025-02-28"),
       tibble::tibble(ID_RSS = "1", CODE = "E43"),
       ghs_tariffs(), remove = "E43"
     ),
-    "No GHM severity tables for 2019"
+    "No GHM severity tables for RSS ending from 2025-02-28"
   )
+  expect_identical(
+    redsan:::.ghm_cma_version(as.Date(c("2025-03-01", "2025-12-31", "2026-01-01"))),
+    c("2025", "2025", "2026")
+  )
+})
+
+test_that("a stay that keeps its GHM keeps its GHS, even a shared one", {
+  tariffs <- ghs_tariffs()
+  tariffs$DATE_DEBUT <- "2025-01-01"
+  out <- redsan:::.ghs_fallback_compute(
+    ghs_rss("1", ghm = "01M041", ghs = "5000", nights = "0", amount = "480",
+            end = "2025-06-30"),
+    tibble::tibble(ID_RSS = "1", CODE = "E43"),
+    tariffs, remove = "E43"
+  )
+  expect_identical(out$GHS_REPLI, "5000")
+  expect_identical(out$TARIF_GHS_ACTUEL, 500)
+  expect_identical(out$ECART_GHS, 0)
+})
+
+test_that("a removed code in DP or DR leaves the row without a level", {
+  out <- redsan:::.ghs_fallback_compute(
+    ghs_rss("1", dp = "E43"),
+    tibble::tibble(ID_RSS = "1", CODE = "D62"),
+    ghs_tariffs(), remove = "E43"
+  )
+  expect_true(out$RETIRE_EN_DP_DR)
+  expect_true(is.na(out$NIVEAU_REPLI))
+  expect_true(is.na(out$ECART_GHS))
+})
+
+test_that("touching tariff periods keep the later one, GHS ranked as numbers", {
+  tariffs <- ghs_tariffs()[c(9, 10, 11, 12), ]
+  tariffs$CODE_GHS <- c("999", "1000", "998", "1001")
+  older <- tariffs
+  older$PRIX <- "1"
+  older$DATE_DEBUT <- "2025-03-01"
+  older$DATE_FIN <- "2026-01-01"
+  cand <- redsan:::.ghs_candidates(
+    data.frame(KEY = "k", GHM = "02C052", DATE = as.Date("2026-01-01")),
+    rbind(older, tariffs)
+  )
+  expect_identical(cand$CODE_GHS[cand$GHM == "02C052"], c("998", "1001"))
+  expect_identical(cand$PRIX[cand$GHM == "02C052"], c(200, 250))
 })
 
 test_that("cora_ghs_fallback queries by IEP in batches of 900", {
@@ -134,10 +179,11 @@ test_that("cora_ghs_fallback queries by IEP in batches of 900", {
   expect_identical(out$NIVEAU_REPLI, 1L)
 })
 
-test_that("remove refuses codes written with a dot", {
+test_that("remove accepts dots and lower case, and refuses other text", {
+  expect_identical(redsan:::.ghs_code_key(c("e44.0", " E43 ")), c("E440", "E43"))
   expect_error(
-    redsan:::.cora_ghs_fallback("1", remove = "E44.0", connection = "fake"),
-    "without the dot"
+    redsan:::.cora_ghs_fallback("1", remove = "malnutrition", connection = "fake"),
+    "CIM-10 codes"
   )
 })
 

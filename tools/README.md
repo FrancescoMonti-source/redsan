@@ -19,4 +19,5 @@ Bulletin officiel) and writes the tables `cora_ghs_fallback()` uses to
     python tools/build_ghm_cma_tables.py manuel-ghm-vol1-2027.pdf 2027
 
 It needs `pdftotext` and the Python package `pdfplumber`. Compare the printed
-row counts with the previous year before committing the new folder.
+row counts with the previous year before committing the new folder, and add the
+version's dates to `.GHM_CMA_VERSIONS` in `R/cora-ghs-fallback.R`.
