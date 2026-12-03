@@ -427,7 +427,7 @@
 #' @details Not handled, and left with `NA` levels: GHM whose sixth character
 #'   is not 1 to 4 (CMD 14, 15 and 25 use A to D; J, T, Z and E have no
 #'   levels). Lists D-387 and D-389 (roots 09C23 to 09C27) are named but not
-#'   printed in the 2026 manual, so they are missing. A stay whose RSS ends in a
+#'   printed in the 2025 and 2026 manuals, so they are missing. A stay whose RSS ends in a
 #'   year with no tables stops the call. The result holds stay numbers: it stays
 #'   at the hospital.
 #'
