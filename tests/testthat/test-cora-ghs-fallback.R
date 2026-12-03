@@ -93,15 +93,21 @@ test_that("no gap when the stay keeps its GHS", {
   expect_identical(out$ECART_AVEC_EXH, 0)
 })
 
-test_that("GHM outside levels 1 to 4 are left without levels", {
+test_that("GHM without levels keep their GHS; A-D stay unknown", {
+  tariffs <- rbind(ghs_tariffs(), data.frame(
+    GHM = c("01M04T", "14Z14A"), CODE_GHS = c("105", "999"),
+    PRIX = c("400", "900"), HAUT = c("1", "5"), TARIF_BORNE = NA,
+    DATE_DEBUT = "2026-01-01", DATE_FIN = "2026-12-31"
+  ))
   out <- redsan:::.ghs_fallback_compute(
-    ghs_rss("1", ghm = "14Z14A", ghs = "999"),
-    tibble::tibble(ID_RSS = "1", CODE = "E43"),
-    ghs_tariffs(), remove = "E43"
+    dplyr::bind_rows(ghs_rss("1", ghm = "01M04T", ghs = "105", nights = "0"),
+                     ghs_rss("2", ghm = "14Z14A", ghs = "999")),
+    tibble::tibble(ID_RSS = c("1", "2"), CODE = "E43"),
+    tariffs, remove = "E43"
   )
-  expect_true(is.na(out$NIVEAU_REPLI))
-  expect_true(is.na(out$CALCUL_OK))
-  expect_true(is.na(out$GHS_REPLI))
+  expect_identical(out$GHS_REPLI, c("105", NA))
+  expect_identical(out$ECART_GHS, c(0, NA))
+  expect_true(all(is.na(out$NIVEAU_REPLI)))
 })
 
 test_that("a date no grouping version covers stops the call", {

@@ -65,9 +65,9 @@ version in force on the RSS end date, shipped in
 imitation of the official grouper, checked on every row: \code{CALCUL_OK} is
 \code{TRUE} when the rules, with all codes kept, find the level CORA gave.
 
-Not handled, and left with \code{NA} levels: GHM whose sixth character
-is not 1 to 4 (CMD 14, 15 and 25 use A to D; J, T, Z and E have no
-levels). Lists D-387 and D-389 (roots 09C23 to 09C27) are named but not
+GHM ending in J, T, Z or E have no severity level: they keep their
+GHM and GHS, with a gap of 0 and \code{NA} levels. GHM of CMD 14, 15 and 25
+(levels A to D) are not handled: their fallback is \code{NA}. Lists D-387 and D-389 (roots 09C23 to 09C27) are named but not
 printed in the 2025 and 2026 manuals, so they are missing. An RSS ending
 on a date no version covers (before 1 March 2025) stops the call. The
 result holds stay numbers: it stays at the hospital.
