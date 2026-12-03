@@ -21,8 +21,8 @@ opened and closed by this function.}
 \value{
 A tibble with one row per GHM, date and GHS: \code{GHM}, \code{DATE},
 \code{CODE_GHS}, \code{PRIX}, \code{HAUT} (upper bound, in nights), \code{TARIF_BORNE} (EXH
-per night above it), \code{RANG} and \code{NB_GHS}. The short-stay GHS shared by all
-GHM of a root (annex 1 bis) is left out. A GHM with two GHS (art. 6) gives
+per night above it), \code{RANG} and \code{NB_GHS}. The monorum UHCD GHS shared by
+all GHM of a root (annex 1 ter of the tariff decree) is left out. A GHM with two GHS (art. 6) gives
 two rows, \code{RANG} 1 and 2; which applies depends on the stay. A GHM with no
 GHS on that date gives no row.
 }

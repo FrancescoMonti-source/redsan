@@ -277,10 +277,6 @@
 
 # --- GHS and tariff -----------------------------------------------------------
 
-# GHS of each requested GHM on a date. A GHS shared by several GHM of the same
-# root is the short-stay GHS of annex 1 bis, which a stay of one night or more
-# never gets (art. 6 ter), so it is dropped. A GHM can then still have two GHS
-# (art. 6): they are numbered by RANG, in GHS order.
 # Every tariff row of the roots in `keys`, valid on each key's date. Where two
 # periods touch on that date, the later one is kept.
 .ghs_tariff_rows <- function(keys, tariffs) {
@@ -304,10 +300,18 @@
        c("KEY", "GHM", "CODE_GHS", "PRIX", "HAUT", "TARIF_BORNE"), drop = FALSE]
 }
 
-# GHS of each requested GHM on a date. A GHS shared by several GHM of the same
-# root is the short-stay GHS of annex 1 bis, which a stay of one night or more
-# never gets (art. 6 ter), so it is dropped. A GHM can then still have two GHS
-# (art. 6): they are numbered by RANG, in GHS number order.
+# GHS of each requested GHM on a date. A GHS shared by all GHM of the same
+# root is the monorum UHCD GHS of annex 1 ter of the tariff decree (art. 6
+# quater): it does not depend on the level, so it is not a fallback choice and
+# is dropped here (a stay billed in it keeps it, see .ghs_fallback_compute()).
+# A GHM can then still have two GHS (art. 6, an act, a diagnosis or a care
+# setting; in 2026, eight roots such as 05C03 with 1434-1437 and 1528-1531):
+# the condition does not depend on the level and the decree numbers the two
+# series in parallel, so they are numbered by RANG, in GHS number order, and a
+# stay falls to the GHS of the same rank. A level-1 GHM can also carry an
+# intermediate GHS of annex 1 bis (stays of less than one day, art. 6 ter),
+# such as 3997 for 10M191: a stay at level 2 or more has nights, and the
+# intermediate GHS comes after the regular one in 2026, so rank 1 stays right.
 .ghs_candidates <- function(keys, tariffs) {
   rows <- .ghs_tariff_rows(keys, tariffs)
   shared <- duplicated(rows[, c("KEY", "CODE_GHS")]) |
@@ -401,20 +405,24 @@
   rss <- dplyr::left_join(rss, pick, by = "ID_RSS", relationship = "one-to-one")
 
   # The current GHS as billed, even when it is not a candidate (a shared GHS).
-  billed <- .ghs_tariff_rows(keys, tariffs)
-  billed <- billed[, c("KEY", "GHM", "CODE_GHS", "PRIX")]
+  root_rows <- .ghs_tariff_rows(keys, tariffs)
+  billed <- root_rows[, c("KEY", "GHM", "CODE_GHS", "PRIX")]
   names(billed) <- c("ID_RSS", "GHM", "GHS", "TARIF_GHS_ACTUEL")
   rss <- dplyr::left_join(rss, billed, by = c("ID_RSS", "GHM", "GHS"),
                           relationship = "many-to-one")
 
-  # Same GHM before and after: the stay keeps its GHS.
-  kept <- !is.na(rss$GHM_REPLI) & rss$GHM_REPLI == rss$GHM
+  # Same GHM before and after: the stay keeps its GHS. So does a stay billed
+  # in the monorum UHCD GHS of its root, which the fallback GHM shares.
+  shared_in_fallback <- paste(rss$ID_RSS, rss$GHM_REPLI, rss$GHS) %in%
+    paste(root_rows$KEY, root_rows$GHM, root_rows$CODE_GHS)
+  kept <- !is.na(rss$GHM_REPLI) &
+    (rss$GHM_REPLI == rss$GHM | (is.na(rss$RANG_ACTUEL) & shared_in_fallback))
   rss$GHS_REPLI[kept] <- rss$GHS[kept]
   rss$TARIF_GHS_REPLI[kept] <- rss$TARIF_GHS_ACTUEL[kept]
   rss$HAUT_REPLI[kept] <- rss$HAUT_ACTUEL[kept]
   rss$TB_REPLI[kept] <- rss$TB_ACTUEL[kept]
 
-  rss$REGLE_OK <- !is.na(rss$RANG_ACTUEL)
+  rss$REGLE_OK <- !is.na(rss$TARIF_GHS_ACTUEL)
   rss$EXH_ACTUEL_CALCULE <- pmax(rss$NUITEES - rss$HAUT_ACTUEL, 0) *
     dplyr::coalesce(rss$TB_ACTUEL, 0)
   rss$EXH_REPLI <- pmax(rss$NUITEES - rss$HAUT_REPLI, 0) *
@@ -575,8 +583,8 @@ cora_ghs_fallback <- function(ids, remove, id_type = c("IEP", "EVTID"),
 #'
 #' @return A tibble with one row per GHM, date and GHS: `GHM`, `DATE`,
 #'   `CODE_GHS`, `PRIX`, `HAUT` (upper bound, in nights), `TARIF_BORNE` (EXH
-#'   per night above it), `RANG` and `NB_GHS`. The short-stay GHS shared by all
-#'   GHM of a root (annex 1 bis) is left out. A GHM with two GHS (art. 6) gives
+#'   per night above it), `RANG` and `NB_GHS`. The monorum UHCD GHS shared by
+#'   all GHM of a root (annex 1 ter of the tariff decree) is left out. A GHM with two GHS (art. 6) gives
 #'   two rows, `RANG` 1 and 2; which applies depends on the stay. A GHM with no
 #'   GHS on that date gives no row.
 #'
