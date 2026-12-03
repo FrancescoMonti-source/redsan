@@ -17,8 +17,8 @@ cora_ghs_fallback(
 \arguments{
 \item{ids}{Character vector of stay identifiers, digits only.}
 
-\item{remove}{Diagnosis codes to remove, without the dot (\code{"E440"}, not
-\code{"E44.0"}).}
+\item{remove}{CIM-10 codes to remove, with or without the dot (\code{"E44.0"}
+or \code{"E440"}).}
 
 \item{id_type}{\code{"IEP"} (CORA stay number, default) or \code{"EVTID"} (EDSaN stay
 identifier, mapped to IEPs through EDSaN CT).}
@@ -35,9 +35,12 @@ opened and closed by this function.}
 \value{
 A tibble with one row per RSS (a stay with two RSS gives two rows):
 \code{NO_SEJOUR}, \code{NO_RSS}, \code{ID_RSS}, \code{DATE_FIN}, \code{NUITEES}; the current
-\code{GHM_ACTUEL}, \code{GHS_ACTUEL}, \code{MONTANT_GHS_ACTUEL} (GHS amount without
-supplements) and \code{MONTANT_DEP} (CORA's high-stay supplement, EXH);
-\code{NIVEAU_ACTUEL}, \code{NIVEAU_CALCULE}, \code{CALCUL_OK}; \code{NIVEAU_REPLI} and
+\code{GHM_ACTUEL}, \code{GHS_ACTUEL}, \code{MONTANT_GHS_ACTUEL} (CORA's GHS amount
+without supplements), \code{TARIF_GHS_ACTUEL} (that GHS's tariff) and
+\code{MONTANT_DEP} (CORA's high-stay supplement, EXH); \code{RETIRE_EN_DP_DR}
+(\code{TRUE} when a removed code is the RSS's DP or DR: removing it may change
+the root, so the row gets no level); \code{NIVEAU_ACTUEL}, \code{NIVEAU_CALCULE},
+\code{CALCUL_OK}; \code{NIVEAU_REPLI} and
 \code{CMA_RESTANTES} (the complications that hold it); \code{GHM_REPLI},
 \code{GHS_REPLI}, \code{TARIF_GHS_REPLI}, \code{NB_GHS_REPLI_CANDIDATS}; \code{REGLE_OK}
 (\code{TRUE} when the current GHS is found among the GHS of its GHM);
@@ -53,17 +56,19 @@ depend on codes an audit may refuse.
 }
 \details{
 Only the level step of grouping is reproduced; the GHM root is CORA's. The
-rules come from the GHM manual (volume 1, annexes 3, 4 and 5) of the year of
-the RSS end date, shipped in \verb{inst/extdata/ghm-cma/<year>/}. They are an
+rules come from the GHM manual (volume 1, annexes 3, 4 and 5) of the grouping
+version in force on the RSS end date, shipped in
+\verb{inst/extdata/ghm-cma/<version>/}: V2025 from 1 March 2025, V2026 from
+1 January 2026. They are an
 imitation of the official grouper, checked on every row: \code{CALCUL_OK} is
 \code{TRUE} when the rules, with all codes kept, find the level CORA gave.
 
 Not handled, and left with \code{NA} levels: GHM whose sixth character
 is not 1 to 4 (CMD 14, 15 and 25 use A to D; J, T, Z and E have no
 levels). Lists D-387 and D-389 (roots 09C23 to 09C27) are named but not
-printed in the 2025 and 2026 manuals, so they are missing. A stay whose RSS ends in a
-year with no tables stops the call. The result holds stay numbers: it stays
-at the hospital.
+printed in the 2025 and 2026 manuals, so they are missing. An RSS ending
+on a date no version covers (before 1 March 2025) stops the call. The
+result holds stay numbers: it stays at the hospital.
 }
 \examples{
 \dontrun{

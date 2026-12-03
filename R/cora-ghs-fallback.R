@@ -20,29 +20,50 @@
   listes_d = "listes-d.csv"
 )
 
-.ghm_cma_years <- function() {
-  dir <- system.file("extdata", "ghm-cma", package = "redsan")
-  if (!nzchar(dir)) return(character())
-  sort(list.files(dir))
-}
+# Which grouping version applies to an RSS, by its end date. Up to V2025 a
+# version ran from 1 March (GHM manual 2026, vol. 1, chapter 14: "La version
+# V2023 sera utilisée du 1er mars 2023 au 29 février 2024"; FG V2025 released in
+# March 2025); V2026 starts in January 2026. A row is added with each folder of
+# inst/extdata/ghm-cma/.
+.GHM_CMA_VERSIONS <- data.frame(
+  version = c("2025", "2026"),
+  from = as.Date(c("2025-03-01", "2026-01-01")),
+  to = as.Date(c("2025-12-31", "2026-12-31")),
+  stringsAsFactors = FALSE
+)
 
-.ghm_cma_tables <- function(year) {
-  dir <- system.file("extdata", "ghm-cma", year, package = "redsan")
-  if (!nzchar(dir)) {
+.ghm_cma_version <- function(dates) {
+  v <- .GHM_CMA_VERSIONS
+  hit <- vapply(dates, function(d) {
+    i <- which(v$from <= d & d <= v$to)
+    if (length(i)) v$version[[i]] else NA_character_
+  }, character(1))
+  if (anyNA(hit)) {
+    missing <- range(dates[is.na(hit)])
     stop(
-      "No GHM severity tables for ", year, " (available: ",
-      paste(.ghm_cma_years(), collapse = ", "),
-      "). Build them from that year's GHM manual with ",
+      "No GHM severity tables for RSS ending from ", missing[[1L]], " to ",
+      missing[[2L]], ". Tables cover: ",
+      paste0("V", v$version, " ", v$from, " to ", v$to, collapse = ", "),
+      ". Build the missing version from its GHM manual with ",
       "tools/build_ghm_cma_tables.py.",
       call. = FALSE
     )
   }
+  hit
+}
+
+.ghm_cma_tables <- function(version) {
+  dir <- system.file("extdata", "ghm-cma", version, package = "redsan",
+                     mustWork = TRUE)
   tables <- lapply(.GHM_CMA_FILES, function(file) {
     utils::read.csv(file.path(dir, file), colClasses = "character")
   })
   tables$cma$NIVEAU <- as.integer(tables$cma$NIVEAU)
   tables
 }
+
+# Codes as CORA stores them: upper case, no dot.
+.ghs_code_key <- function(x) gsub(".", "", toupper(trimws(x)), fixed = TRUE)
 
 # JDBC returns Oracle numbers as text, sometimes with a decimal comma.
 .ghs_num <- function(x) as.numeric(sub(",", ".", as.character(x), fixed = TRUE))
@@ -59,7 +80,7 @@
     "  TRIM(r.NO_RSS) AS NO_RSS,\n",
     "  TO_CHAR(r.DATE_FIN, 'YYYY-MM-DD') AS DATE_FIN,\n",
     "  TRUNC(r.DATE_FIN) - TRUNC(r.DATE_DEBUT) AS NUITEES,\n",
-    "  FLOOR((r.DATE_DEBUT - p.DATE_NAIS) / 365.25) AS AGE,\n",
+    "  FLOOR(MONTHS_BETWEEN(TRUNC(r.DATE_DEBUT), TRUNC(p.DATE_NAIS)) / 12) AS AGE,\n",
     "  TRIM(r.CODE_CMD) || TRIM(r.CODE_GHM) AS GHM,\n",
     "  TRIM(r.CODE_GHS) AS GHS,\n",
     "  REPLACE(TRIM(r.DP_RETENU), '.', '') AS DP,\n",
@@ -124,8 +145,11 @@
 # --- Level rules (GHM manual volume 1) ----------------------------------------
 
 # Does a code fall in an item of an annex 5 part 1 list? "A04" covers A04 and
-# its extensions; "R05-R07" covers R05 to R07 and their extensions; a final "*"
-# makes the item exact. Compared in C collation by the caller.
+# its extensions; "R05-R07" covers R05 to R07 and their extensions. A final "*"
+# marks a code some of whose extensions are left out ("M62.89*": M62.890 does
+# not count, annex 5 reading note); it is read as the exact code, since each
+# list names the extensions that do count. Compared in C collation by the
+# caller.
 .ghs_code_in_item <- function(code, item) {
   exact <- endsWith(item, "*")
   it <- sub("*", "", item, fixed = TRUE)
@@ -257,7 +281,9 @@
 # root is the short-stay GHS of annex 1 bis, which a stay of one night or more
 # never gets (art. 6 ter), so it is dropped. A GHM can then still have two GHS
 # (art. 6): they are numbered by RANG, in GHS order.
-.ghs_candidates <- function(keys, tariffs) {
+# Every tariff row of the roots in `keys`, valid on each key's date. Where two
+# periods touch on that date, the later one is kept.
+.ghs_tariff_rows <- function(keys, tariffs) {
   for (name in c("PRIX", "HAUT", "TARIF_BORNE")) {
     tariffs[[name]] <- .ghs_num(tariffs[[name]])
   }
@@ -271,30 +297,33 @@
     by = dplyr::join_by(RACINE, between(DATE, DATE_DEBUT, DATE_FIN)),
     relationship = "many-to-many"
   )
-  if (!nrow(rows)) {
-    return(tibble::tibble(
-      KEY = character(), GHM = character(), CODE_GHS = character(),
-      PRIX = numeric(), HAUT = numeric(), TARIF_BORNE = numeric(),
-      RANG = integer(), NB_GHS = integer()
-    ))
-  }
-  rows <- dplyr::summarise(
-    dplyr::group_by(rows, .data$KEY, .data$GHM, .data$CODE_GHS),
-    PRIX = min(.data$PRIX), HAUT = min(.data$HAUT),
-    TARIF_BORNE = min(.data$TARIF_BORNE), .groups = "drop"
-  )
-  rows <- dplyr::filter(
-    dplyr::group_by(rows, .data$KEY, .data$CODE_GHS), dplyr::n() == 1L
-  )
-  rows <- dplyr::mutate(
-    dplyr::group_by(rows, .data$KEY, .data$GHM),
-    RANG = dplyr::row_number(.data$CODE_GHS), NB_GHS = dplyr::n()
-  )
-  dplyr::ungroup(rows)
+  rows <- rows[order(rows$KEY, rows$GHM, rows$CODE_GHS, rows$DATE_DEBUT,
+                     decreasing = c(FALSE, FALSE, FALSE, TRUE),
+                     method = "radix"), , drop = FALSE]
+  rows[!duplicated(rows[, c("KEY", "GHM", "CODE_GHS")]),
+       c("KEY", "GHM", "CODE_GHS", "PRIX", "HAUT", "TARIF_BORNE"), drop = FALSE]
+}
+
+# GHS of each requested GHM on a date. A GHS shared by several GHM of the same
+# root is the short-stay GHS of annex 1 bis, which a stay of one night or more
+# never gets (art. 6 ter), so it is dropped. A GHM can then still have two GHS
+# (art. 6): they are numbered by RANG, in GHS number order.
+.ghs_candidates <- function(keys, tariffs) {
+  rows <- .ghs_tariff_rows(keys, tariffs)
+  shared <- duplicated(rows[, c("KEY", "CODE_GHS")]) |
+    duplicated(rows[, c("KEY", "CODE_GHS")], fromLast = TRUE)
+  rows <- rows[!shared, , drop = FALSE]
+  rows <- rows[order(rows$KEY, rows$GHM, as.integer(rows$CODE_GHS),
+                     method = "radix"), , drop = FALSE]
+  group <- paste(rows$KEY, rows$GHM)
+  rows$RANG <- as.integer(stats::ave(seq_along(group), group, FUN = seq_along))
+  rows$NB_GHS <- as.integer(stats::ave(seq_along(group), group, FUN = length))
+  tibble::as_tibble(rows)
 }
 
 .ghs_fallback_compute <- function(rss, diags, tariffs, remove,
                                   tables_for = .ghm_cma_tables) {
+  remove <- .ghs_code_key(remove)
   old <- Sys.getlocale("LC_COLLATE")
   # Code ranges such as R05-R07 are compared in plain ASCII order.
   Sys.setlocale("LC_COLLATE", "C")
@@ -313,15 +342,22 @@
   }
   # Levels A-D (CMD 14, 15, 25), J, T, Z and E are outside these rules.
   handled <- !is.na(rss$NIVEAU_ACTUEL)
-  year <- substr(rss$DATE_FIN, 1, 4)
-  parts <- lapply(split(seq_len(nrow(rss)), year), function(rows) {
+  # A removed code that is the DP or DR of the RSS may change its root, which
+  # these rules take from CORA: such rows get no level.
+  removed_dp_dr <- dplyr::coalesce(rss$DP %in% remove | rss$DR %in% remove, FALSE)
+  rss$RETIRE_EN_DP_DR <- removed_dp_dr
+  handled <- handled & !removed_dp_dr
+  version <- rep(NA_character_, nrow(rss))
+  version[handled] <- .ghm_cma_version(as.Date(rss$DATE_FIN[handled]))
+  version[!handled] <- "none"
+  parts <- lapply(split(seq_len(nrow(rss)), version), function(rows) {
     part <- rss[rows, , drop = FALSE]
     part$NIVEAU_CALCULE <- NA_integer_
     part$NIVEAU_REPLI <- NA_integer_
     part$CMA_RESTANTES <- NA_character_
     in_rules <- handled[rows]
     if (any(in_rules)) {
-      tables <- tables_for(year[rows][[1L]])
+      tables <- tables_for(version[rows][[1L]])
       part[in_rules, ] <- .ghs_levels(part[in_rules, , drop = FALSE],
                                       diags, tables, remove)
     }
@@ -358,6 +394,20 @@
   pick$RANG_ACTUEL <- NULL
   rss <- dplyr::left_join(rss, pick, by = "ID_RSS", relationship = "one-to-one")
 
+  # The current GHS as billed, even when it is not a candidate (a shared GHS).
+  billed <- .ghs_tariff_rows(keys, tariffs)
+  billed <- billed[, c("KEY", "GHM", "CODE_GHS", "PRIX")]
+  names(billed) <- c("ID_RSS", "GHM", "GHS", "TARIF_GHS_ACTUEL")
+  rss <- dplyr::left_join(rss, billed, by = c("ID_RSS", "GHM", "GHS"),
+                          relationship = "many-to-one")
+
+  # Same GHM before and after: the stay keeps its GHS.
+  kept <- !is.na(rss$GHM_REPLI) & rss$GHM_REPLI == rss$GHM
+  rss$GHS_REPLI[kept] <- rss$GHS[kept]
+  rss$TARIF_GHS_REPLI[kept] <- rss$TARIF_GHS_ACTUEL[kept]
+  rss$HAUT_REPLI[kept] <- rss$HAUT_ACTUEL[kept]
+  rss$TB_REPLI[kept] <- rss$TB_ACTUEL[kept]
+
   rss$REGLE_OK <- !is.na(rss$RANG_ACTUEL)
   rss$EXH_ACTUEL_CALCULE <- pmax(rss$NUITEES - rss$HAUT_ACTUEL, 0) *
     dplyr::coalesce(rss$TB_ACTUEL, 0)
@@ -368,14 +418,14 @@
     (rss$TARIF_GHS_REPLI + rss$EXH_REPLI)
   # Same GHS before and after: nothing is lost, even where CORA's amount is
   # not the tariff (its amount minus the tariff is not a loss).
-  same <- !is.na(rss$GHS_REPLI) & rss$GHS_REPLI == rss$GHS
+  same <- kept | (!is.na(rss$GHS_REPLI) & rss$GHS_REPLI == rss$GHS)
   rss$ECART_GHS[same] <- 0
   rss$ECART_AVEC_EXH[same] <- 0
 
   out <- rss[, c(
     "NO_SEJOUR", "NO_RSS", "ID_RSS", "DATE_FIN", "NUITEES",
-    "GHM", "GHS", "MONTANT_GHS", "MONTANT_DEP",
-    "NIVEAU_ACTUEL", "NIVEAU_CALCULE", "CALCUL_OK",
+    "GHM", "GHS", "MONTANT_GHS", "TARIF_GHS_ACTUEL", "MONTANT_DEP",
+    "RETIRE_EN_DP_DR", "NIVEAU_ACTUEL", "NIVEAU_CALCULE", "CALCUL_OK",
     "NIVEAU_REPLI", "CMA_RESTANTES", "GHM_REPLI", "GHS_REPLI",
     "TARIF_GHS_REPLI", "NB_GHS_REPLI_CANDIDATS", "REGLE_OK",
     "EXH_ACTUEL_CALCULE", "EXH_REPLI", "ECART_GHS", "ECART_AVEC_EXH"
@@ -396,14 +446,16 @@
 #' depend on codes an audit may refuse.
 #'
 #' Only the level step of grouping is reproduced; the GHM root is CORA's. The
-#' rules come from the GHM manual (volume 1, annexes 3, 4 and 5) of the year of
-#' the RSS end date, shipped in `inst/extdata/ghm-cma/<year>/`. They are an
+#' rules come from the GHM manual (volume 1, annexes 3, 4 and 5) of the grouping
+#' version in force on the RSS end date, shipped in
+#' `inst/extdata/ghm-cma/<version>/`: V2025 from 1 March 2025, V2026 from
+#' 1 January 2026. They are an
 #' imitation of the official grouper, checked on every row: `CALCUL_OK` is
 #' `TRUE` when the rules, with all codes kept, find the level CORA gave.
 #'
 #' @param ids Character vector of stay identifiers, digits only.
-#' @param remove Diagnosis codes to remove, without the dot (`"E440"`, not
-#'   `"E44.0"`).
+#' @param remove CIM-10 codes to remove, with or without the dot (`"E44.0"`
+#'   or `"E440"`).
 #' @param id_type `"IEP"` (CORA stay number, default) or `"EVTID"` (EDSaN stay
 #'   identifier, mapped to IEPs through EDSaN CT).
 #' @param connection Optional existing CORA DBI connection. When `NULL`, one is
@@ -414,9 +466,12 @@
 #'
 #' @return A tibble with one row per RSS (a stay with two RSS gives two rows):
 #'   `NO_SEJOUR`, `NO_RSS`, `ID_RSS`, `DATE_FIN`, `NUITEES`; the current
-#'   `GHM_ACTUEL`, `GHS_ACTUEL`, `MONTANT_GHS_ACTUEL` (GHS amount without
-#'   supplements) and `MONTANT_DEP` (CORA's high-stay supplement, EXH);
-#'   `NIVEAU_ACTUEL`, `NIVEAU_CALCULE`, `CALCUL_OK`; `NIVEAU_REPLI` and
+#'   `GHM_ACTUEL`, `GHS_ACTUEL`, `MONTANT_GHS_ACTUEL` (CORA's GHS amount
+#'   without supplements), `TARIF_GHS_ACTUEL` (that GHS's tariff) and
+#'   `MONTANT_DEP` (CORA's high-stay supplement, EXH); `RETIRE_EN_DP_DR`
+#'   (`TRUE` when a removed code is the RSS's DP or DR: removing it may change
+#'   the root, so the row gets no level); `NIVEAU_ACTUEL`, `NIVEAU_CALCULE`,
+#'   `CALCUL_OK`; `NIVEAU_REPLI` and
 #'   `CMA_RESTANTES` (the complications that hold it); `GHM_REPLI`,
 #'   `GHS_REPLI`, `TARIF_GHS_REPLI`, `NB_GHS_REPLI_CANDIDATS`; `REGLE_OK`
 #'   (`TRUE` when the current GHS is found among the GHS of its GHM);
@@ -427,9 +482,9 @@
 #' @details Not handled, and left with `NA` levels: GHM whose sixth character
 #'   is not 1 to 4 (CMD 14, 15 and 25 use A to D; J, T, Z and E have no
 #'   levels). Lists D-387 and D-389 (roots 09C23 to 09C27) are named but not
-#'   printed in the 2025 and 2026 manuals, so they are missing. A stay whose RSS ends in a
-#'   year with no tables stops the call. The result holds stay numbers: it stays
-#'   at the hospital.
+#'   printed in the 2025 and 2026 manuals, so they are missing. An RSS ending
+#'   on a date no version covers (before 1 March 2025) stops the call. The
+#'   result holds stay numbers: it stays at the hospital.
 #'
 #' @examples
 #' \dontrun{
@@ -452,15 +507,16 @@ cora_ghs_fallback <- function(ids, remove, id_type = c("IEP", "EVTID"),
                                tables_for = .ghm_cma_tables) {
   id_type <- match.arg(id_type)
   if (!is.character(remove) || !length(remove) || anyNA(remove) ||
-      any(grepl(".", remove, fixed = TRUE))) {
-    stop("`remove` must be diagnosis codes without the dot, e.g. \"E440\".",
+      any(!grepl("^[A-Z][0-9]{2}[0-9A-Z+]*$", .ghs_code_key(remove)))) {
+    stop("`remove` must be CIM-10 codes, e.g. \"E44.0\" or \"E440\".",
          call. = FALSE)
   }
   ids <- .cora_validate_observation_ids(ids, id_type)
   mapping <- NULL
   if (identical(id_type, "EVTID")) {
     mapping <- id_map(ids, id_type = "EVTID", env = env, ks_path = ks_path)
-    if (anyDuplicated(mapping$EVTID)) {
+    mapping <- unique(mapping[!is.na(mapping$IEP), c("EVTID", "IEP")])
+    if (anyDuplicated(mapping$EVTID) || anyDuplicated(mapping$IEP)) {
       stop("Ambiguous EDSaN EVTID/IEP correspondence.", call. = FALSE)
     }
     ieps <- unique(mapping$IEP[!is.na(mapping$IEP) & nzchar(mapping$IEP)])

@@ -2,9 +2,10 @@
 
 - Add `cora_ghs_fallback()`: for CORA stays, the GHS and tariff each RSS would
   fall to if some diagnosis codes were removed, next to the current GHS amount.
-  The severity level is recomputed from the GHM manual tables of the RSS year
-  (2025 and 2026 shipped in `inst/extdata/ghm-cma/`), and `CALCUL_OK` says
-  whether the rules find CORA's actual level. `cora_ghs_tariff()` prices any GHM on a date.
+  The severity level is recomputed from the GHM manual tables of the grouping
+  version in force on the RSS end date (V2025 from 1 March 2025 and V2026,
+  shipped in `inst/extdata/ghm-cma/`), and `CALCUL_OK` says whether the rules
+  find CORA's actual level. `cora_ghs_tariff()` prices any GHM on a date.
   `tools/build_ghm_cma_tables.py` builds the tables of a new year from the
   manual.
 - Add `db_connect("softalmo")` for persistent DBI access using the Softalmo
