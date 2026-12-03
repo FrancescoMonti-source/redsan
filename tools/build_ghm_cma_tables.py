@@ -133,6 +133,10 @@ def parse_annex_5(pdf_path, page_indexes):
                         last = key
                     elif key == "" and last:
                         lists[last] = (lists[last] + " " + value).strip()
+    # A range can break across two table rows ("I38-" then "I41").
+    for lists in parts.values():
+        for key, value in lists.items():
+            lists[key] = re.sub(r"-\s+", "-", value)
     return parts[1], parts[2]
 
 
