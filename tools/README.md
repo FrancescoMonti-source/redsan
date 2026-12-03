@@ -9,3 +9,14 @@ files.
 Model training, annotation, review, and inference policy live in
 `edsan-doc-trimmer`. The retired regex trimmer's exploration, family
 measurement, prose audit, and manual reviewer workflows are no longer maintained.
+
+# GHM severity tables
+
+`build_ghm_cma_tables.py` reads volume 1 of a year's GHM manual (PDF from the
+Bulletin officiel) and writes the tables `cora_ghs_fallback()` uses to
+`inst/extdata/ghm-cma/<year>/`. Run it once per campaign:
+
+    python tools/build_ghm_cma_tables.py manuel-ghm-vol1-2027.pdf 2027
+
+It needs `pdftotext` and the Python package `pdfplumber`. Compare the printed
+row counts with the previous year before committing the new folder.
