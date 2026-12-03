@@ -366,6 +366,11 @@
   rss$ECART_GHS <- rss$MONTANT_GHS - rss$TARIF_GHS_REPLI
   rss$ECART_AVEC_EXH <- (rss$MONTANT_GHS + rss$EXH_ACTUEL_CALCULE) -
     (rss$TARIF_GHS_REPLI + rss$EXH_REPLI)
+  # Same GHS before and after: nothing is lost, even where CORA's amount is
+  # not the tariff (its amount minus the tariff is not a loss).
+  same <- !is.na(rss$GHS_REPLI) & rss$GHS_REPLI == rss$GHS
+  rss$ECART_GHS[same] <- 0
+  rss$ECART_AVEC_EXH[same] <- 0
 
   out <- rss[, c(
     "NO_SEJOUR", "NO_RSS", "ID_RSS", "DATE_FIN", "NUITEES",

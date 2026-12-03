@@ -78,6 +78,17 @@ test_that("a GHM with two GHS falls to the GHS of the same rank", {
   expect_identical(out$NB_GHS_REPLI_CANDIDATS, 2L)
 })
 
+test_that("no gap when the stay keeps its GHS", {
+  out <- redsan:::.ghs_fallback_compute(
+    ghs_rss("1", amount = "4900"),                  # amount below the tariff
+    tibble::tibble(ID_RSS = c("1", "1"), CODE = c("E43", "E440")),
+    ghs_tariffs(), remove = "E43"                   # E44.0 keeps level 3
+  )
+  expect_identical(out$GHS_REPLI, "103")
+  expect_identical(out$ECART_GHS, 0)
+  expect_identical(out$ECART_AVEC_EXH, 0)
+})
+
 test_that("GHM outside levels 1 to 4 are left without levels", {
   out <- redsan:::.ghs_fallback_compute(
     ghs_rss("1", ghm = "14Z14A", ghs = "999"),
