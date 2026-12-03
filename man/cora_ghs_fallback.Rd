@@ -44,7 +44,9 @@ the root, so the row gets no level); \code{NIVEAU_ACTUEL}, \code{NIVEAU_CALCULE}
 \code{CMA_RESTANTES} (the complications that hold it); \code{GHM_REPLI},
 \code{GHS_REPLI}, \code{TARIF_GHS_REPLI}, \code{NB_GHS_REPLI_CANDIDATS}; \code{REGLE_OK}
 (\code{TRUE} when the current GHS is found among the GHS of its GHM);
-\code{EXH_ACTUEL_CALCULE}, \code{EXH_REPLI}; \code{ECART_GHS} and \code{ECART_AVEC_EXH}.
+\code{EXH_ACTUEL_CALCULE}, \code{EXH_REPLI}; \code{ECART_GHS} (current GHS tariff minus
+fallback GHS tariff) and \code{ECART_AVEC_EXH} (the same with each GHS's
+high-stay supplement). Both are 0 when the GHS does not change.
 With \code{id_type = "EVTID"}, \code{EVTID} comes first. A stay with no RSS in
 CORA gives no row.
 }
