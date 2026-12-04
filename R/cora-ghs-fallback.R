@@ -305,14 +305,11 @@
 # the tariff decree (art. 6 quater), or in 2026 an art. 6 GHS given whatever
 # the level (7005 for 19C02, 8940 for 27C03). It is not a fallback choice and
 # is dropped here; a stay billed in it keeps it (see .ghs_fallback_compute()).
-# A GHM can then still have two to four GHS (art. 6: an act, a diagnosis or a
-# care setting, such as 05C03 with 1434-1437 and 1528-1531). In the 2026 text
-# no condition depends on the level, and each series is numbered in parallel
-# across levels, so they are numbered by RANG, in GHS number order, and a stay
-# falls to the GHS of the same rank. A level-1 GHM can also carry an
-# intermediate GHS of annex 1 bis (stays of less than one day, art. 6 ter),
-# such as 3997 for 10M191: a stay at level 2 or more has nights, and the
-# intermediate GHS comes after the regular one in 2026, so rank 1 stays right.
+# A GHM can then still have two to four GHS: the series of art. 6 (an act, a
+# diagnosis or a care setting, such as 05C03 with 1434-1437 and 1528-1531),
+# and at level 1 the intermediate GHS of annex 1 bis (stays of less than one
+# day, art. 6 ter), such as 3997 for 10M191. RANG numbers them in GHS number
+# order for cora_ghs_tariff(); the fallback does not use it.
 .ghs_candidates <- function(keys, tariffs) {
   rows <- .ghs_tariff_rows(keys, tariffs)
   shared <- duplicated(rows[, c("KEY", "CODE_GHS")]) |
@@ -383,26 +380,34 @@
                      DATE = as.Date(rss$DATE_FIN), stringsAsFactors = FALSE)
   cand <- .ghs_candidates(keys, tariffs)
 
-  current <- cand[, c("KEY", "GHM", "CODE_GHS", "RANG", "HAUT", "TARIF_BORNE")]
-  names(current) <- c("ID_RSS", "GHM", "GHS", "RANG_ACTUEL", "HAUT_ACTUEL",
-                      "TB_ACTUEL")
+  current <- cand[, c("KEY", "GHM", "CODE_GHS", "HAUT", "TARIF_BORNE")]
+  names(current) <- c("ID_RSS", "GHM", "GHS", "HAUT_ACTUEL", "TB_ACTUEL")
+  current$CANDIDAT_ACTUEL <- TRUE
   rss <- dplyr::left_join(rss, current, by = c("ID_RSS", "GHM", "GHS"))
 
-  fallback <- cand[, c("KEY", "GHM", "CODE_GHS", "RANG", "NB_GHS", "PRIX",
-                       "HAUT", "TARIF_BORNE")]
-  names(fallback) <- c("ID_RSS", "GHM_REPLI", "GHS_REPLI", "RANG_REPLI",
+  fallback <- cand[, c("KEY", "GHM", "CODE_GHS", "NB_GHS", "PRIX", "HAUT",
+                       "TARIF_BORNE")]
+  names(fallback) <- c("ID_RSS", "GHM_REPLI", "GHS_REPLI",
                        "NB_GHS_REPLI_CANDIDATS", "TARIF_GHS_REPLI",
                        "HAUT_REPLI", "TB_REPLI")
+  # Each GHS series is numbered by level: one level down is one number down
+  # (01C043 has 28 and 67, 01C041 has 26 and 65). In the 2026 annexes this
+  # holds for every GHS of levels 1-4 that is neither intermediate (annex
+  # 1 bis) nor shared by the root, so the stay keeps its art. 6 condition and
+  # never falls into an intermediate GHS, whatever its number. A GHM with one
+  # candidate needs no number.
+  rss$GHS_CIBLE <- as.character(suppressWarnings(as.integer(rss$GHS)) -
+                                  (rss$NIVEAU_ACTUEL - rss$NIVEAU_REPLI))
   pick <- dplyr::inner_join(
-    rss[, c("ID_RSS", "GHM_REPLI", "RANG_ACTUEL")], fallback,
+    rss[, c("ID_RSS", "GHM_REPLI", "GHS_CIBLE")], fallback,
     by = c("ID_RSS", "GHM_REPLI")
   )
-  # With two GHS (art. 6), keep the one of the same rank as the current GHS.
   pick <- pick[pick$NB_GHS_REPLI_CANDIDATS == 1L |
-                 (!is.na(pick$RANG_ACTUEL) & pick$RANG_REPLI == pick$RANG_ACTUEL),
+                 dplyr::coalesce(pick$GHS_REPLI == pick$GHS_CIBLE, FALSE),
                , drop = FALSE]
   pick$GHM_REPLI <- NULL
-  pick$RANG_ACTUEL <- NULL
+  pick$GHS_CIBLE <- NULL
+  rss$GHS_CIBLE <- NULL
   rss <- dplyr::left_join(rss, pick, by = "ID_RSS", relationship = "one-to-one")
 
   # The current GHS as billed, even when it is not a candidate (a shared GHS).
@@ -417,7 +422,7 @@
   shared_in_fallback <- paste(rss$ID_RSS, rss$GHM_REPLI, rss$GHS) %in%
     paste(root_rows$KEY, root_rows$GHM, root_rows$CODE_GHS)
   kept <- !is.na(rss$GHM_REPLI) &
-    (rss$GHM_REPLI == rss$GHM | (is.na(rss$RANG_ACTUEL) & shared_in_fallback))
+    (rss$GHM_REPLI == rss$GHM | (is.na(rss$CANDIDAT_ACTUEL) & shared_in_fallback))
   rss$GHS_REPLI[kept] <- rss$GHS[kept]
   rss$TARIF_GHS_REPLI[kept] <- rss$TARIF_GHS_ACTUEL[kept]
   rss$HAUT_REPLI[kept] <- rss$HAUT_ACTUEL[kept]

@@ -72,7 +72,7 @@ test_that("calculated EXH uses each GHS's upper bound", {
   expect_identical(out$ECART_AVEC_EXH, (5000 + 350) - (1000 + 850))
 })
 
-test_that("a GHM with two GHS falls to the GHS of the same rank", {
+test_that("a GHM with two GHS falls to the GHS of the same series", {
   out <- redsan:::.ghs_fallback_compute(
     ghs_rss("1", ghm = "02C052", ghs = "302", dp = "H251"),
     tibble::tibble(ID_RSS = "1", CODE = "D62"),
@@ -219,9 +219,10 @@ test_that("a stay in the monorum UHCD GHS of its root keeps it", {
 })
 
 test_that("a level-1 intermediate GHS does not catch a stay with one GHS", {
-  # As 10M19 in 2026: level 1 has a regular GHS and an annex 1 bis one.
+  # As 18M02 in 2026: level 1 also has an annex 1 bis GHS, numbered below
+  # the regular one (6707 beside 6763).
   tariffs <- rbind(ghs_tariffs(), data.frame(
-    GHM = "01M041", CODE_GHS = "111", PRIX = "300", HAUT = "1",
+    GHM = "01M041", CODE_GHS = "100", PRIX = "300", HAUT = "1",
     TARIF_BORNE = NA, DATE_DEBUT = "2026-01-01", DATE_FIN = "2026-12-31"
   ))
   out <- redsan:::.ghs_fallback_compute(
