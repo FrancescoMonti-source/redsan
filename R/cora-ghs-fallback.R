@@ -301,14 +301,15 @@
 }
 
 # GHS of each requested GHM on a date. A GHS shared by all GHM of the same
-# root is the monorum UHCD GHS of annex 1 ter of the tariff decree (art. 6
-# quater): it does not depend on the level, so it is not a fallback choice and
-# is dropped here (a stay billed in it keeps it, see .ghs_fallback_compute()).
-# A GHM can then still have two GHS (art. 6, an act, a diagnosis or a care
-# setting; in 2026, eight roots such as 05C03 with 1434-1437 and 1528-1531):
-# the condition does not depend on the level and the decree numbers the two
-# series in parallel, so they are numbered by RANG, in GHS number order, and a
-# stay falls to the GHS of the same rank. A level-1 GHM can also carry an
+# root does not depend on the level: the monorum UHCD GHS of annex 1 ter of
+# the tariff decree (art. 6 quater), or in 2026 an art. 6 GHS given whatever
+# the level (7005 for 19C02, 8940 for 27C03). It is not a fallback choice and
+# is dropped here; a stay billed in it keeps it (see .ghs_fallback_compute()).
+# A GHM can then still have two to four GHS (art. 6: an act, a diagnosis or a
+# care setting, such as 05C03 with 1434-1437 and 1528-1531). In the 2026 text
+# no condition depends on the level, and each series is numbered in parallel
+# across levels, so they are numbered by RANG, in GHS number order, and a stay
+# falls to the GHS of the same rank. A level-1 GHM can also carry an
 # intermediate GHS of annex 1 bis (stays of less than one day, art. 6 ter),
 # such as 3997 for 10M191: a stay at level 2 or more has nights, and the
 # intermediate GHS comes after the regular one in 2026, so rank 1 stays right.
