@@ -38,8 +38,8 @@
       "Clinical documents; RECTXT and RECTYPE are document payload fields.",
       paste(
         "PMSI main contains movement-level rows; DATENT/DATSORT define source intervals.",
-        "Default processing applies C over DW within each patient-event unit;",
-        "use source_policy = 'all' to retain every normalized main row."
+        "Default processing applies C over DW within each patient-event unit,",
+        "to main, actes and diag alike; use source_policy = 'all' to retain every source row."
       ),
       "Complete PMSI procedure table; DATEACTE is a point time when present.",
       paste(

@@ -9,10 +9,11 @@ process_pmsi(data, source_policy = c("c_over_dw", "all"))
 \arguments{
 \item{data}{List of PMSI API entries (one list per stay).}
 
-\item{source_policy}{PMSI \code{main} source policy. \code{"c_over_dw"} (default)
-removes \code{DW} rows only where \code{C} exists for the same
-\code{PATID + EVTID + SEJUM + SEJUF}; \code{"all"} retains every normalized row.
-If \code{SRC} is absent, both policies return the same \code{main}.}
+\item{source_policy}{PMSI source policy. \code{"c_over_dw"} (default) removes
+\code{DW} rows only where \code{C} exists for the same
+\code{PATID + EVTID + SEJUM + SEJUF}, before \code{main}, \code{actes}, and \code{diag} are
+built; \code{"all"} retains every source row. If \code{SRC} is absent, both policies
+return the same tables.}
 }
 \value{
 The value returned by \code{\link[=pmsi_normalize]{pmsi_normalize()}}.

@@ -724,9 +724,9 @@
 #'   raw payload unchanged -- the escape hatch for re-normalizing later with an
 #'   updated `redsan`, auditing the payload, or caching the raw. `idtriplets`
 #'   results pass through either way.
-#' @param source_policy Optional PMSI `main` source policy passed to
+#' @param source_policy Optional PMSI source policy passed to
 #'   [pmsi_normalize()]. `NULL` uses its default (`"c_over_dw"`); `"all"` retains
-#'   every normalized PMSI `main` row. An explicit value is valid only for
+#'   every PMSI source row in `main`, `actes`, and `diag`. An explicit value is valid only for
 #'   `module = "pmsi"`, `what = "data"`, and `process = TRUE`.
 #'
 #' @return By default (`process = TRUE`), a `what = "data"` call returns the
@@ -774,7 +774,7 @@
 #' )
 #' pmsi$main
 #'
-#' # Keep every normalized PMSI main source row without breaking the retrieval
+#' # Keep every PMSI source row without breaking the retrieval
 #' # and processing flow.
 #' pmsi_all_sources <- edsan_get(
 #'   module = "pmsi",
