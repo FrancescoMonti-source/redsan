@@ -5,7 +5,8 @@
 \title{Deprecated generic EDSaN retrieval name}
 \usage{
 get_edsan(
-  module = c("doceds", "pmsi", "biol", "viro", "pancarte", "mouvement", "bact", "bactibs"),
+  module = c("doceds", "pmsi", "biol", "viro", "pancarte", "mouvement", "bact",
+    "bactibs"),
   what = c("data", "idtriplets"),
   query = list(),
   start_date = NULL,
@@ -28,7 +29,8 @@ get_edsan(
 )
 }
 \arguments{
-\item{module}{EDSAN module to query: \code{"doceds"}, \code{"pmsi"}, \code{"biol"}, \code{"viro"}, \code{"pancarte"}, \code{"mouvement"}, \code{"bact"}, or experimental \code{"bactibs"}.}
+\item{module}{EDSAN module to query: \code{"doceds"}, \code{"pmsi"}, \code{"biol"}, \code{"viro"},
+\code{"pancarte"}, \code{"mouvement"}, \code{"bact"}, or experimental \code{"bactibs"}.}
 
 \item{what}{Endpoint shape to request. \code{"data"} returns module payloads;
 \code{"idtriplets"} returns native identifier triplets unless extra \code{fields}
@@ -85,14 +87,17 @@ defaults to \code{PATID}, \code{EVTID}, \code{ELTID}, \code{PATAGE}, \code{PATSE
 \item{process}{If \code{TRUE} (default), a \code{what = "data"} payload for a module that
 has a processor is normalized before it is returned: \code{doceds} through
 \code{\link[=doceds_normalize]{doceds_normalize()}}, \code{pmsi} through \code{\link[=pmsi_normalize]{pmsi_normalize()}}, \code{biol} through
-\code{\link[=biol_normalize]{biol_normalize()}}, \code{viro} through \code{\link[=viro_normalize]{viro_normalize()}}, \code{pancarte} through \code{\link[=pancarte_normalize]{pancarte_normalize()}}, \code{mouvement} through \code{\link[=mouvement_normalize]{mouvement_normalize()}}, \code{bact} through \code{\link[=bact_normalize]{bact_normalize()}}, and \code{bactibs} through \code{\link[=bactibs_normalize]{bactibs_normalize()}}. Set \code{FALSE} to return the
+\code{\link[=biol_normalize]{biol_normalize()}}, \code{viro} through \code{\link[=viro_normalize]{viro_normalize()}}, and \code{pancarte} through
+\code{\link[=pancarte_normalize]{pancarte_normalize()}}, \code{mouvement} through \code{\link[=mouvement_normalize]{mouvement_normalize()}}, and
+\code{bact} through \code{\link[=bact_normalize]{bact_normalize()}}, and \code{bactibs} through
+\code{\link[=bactibs_normalize]{bactibs_normalize()}}. Set \code{FALSE} to return the
 raw payload unchanged -- the escape hatch for re-normalizing later with an
 updated \code{redsan}, auditing the payload, or caching the raw. \code{idtriplets}
 results pass through either way.}
 
-\item{source_policy}{Optional PMSI \code{main} source policy passed to
+\item{source_policy}{Optional PMSI source policy passed to
 \code{\link[=pmsi_normalize]{pmsi_normalize()}}. \code{NULL} uses its default (\code{"c_over_dw"}); \code{"all"} retains
-every normalized PMSI \code{main} row. An explicit value is valid only for
+every PMSI source row in \code{main}, \code{actes}, and \code{diag}. An explicit value is valid only for
 \code{module = "pmsi"}, \code{what = "data"}, and \code{process = TRUE}.}
 }
 \value{

@@ -9,10 +9,11 @@ pmsi_normalize(data, source_policy = c("c_over_dw", "all"))
 \arguments{
 \item{data}{List of PMSI API entries (one list per stay).}
 
-\item{source_policy}{PMSI \code{main} source policy. \code{"c_over_dw"} (default)
-removes \code{DW} rows only where \code{C} exists for the same
-\code{PATID + EVTID + SEJUM + SEJUF}; \code{"all"} retains every normalized row.
-If \code{SRC} is absent, both policies return the same \code{main}.}
+\item{source_policy}{PMSI source policy. \code{"c_over_dw"} (default) removes
+\code{DW} rows only where \code{C} exists for the same
+\code{PATID + EVTID + SEJUM + SEJUF}, before \code{main}, \code{actes}, and \code{diag} are
+built; \code{"all"} retains every source row. If \code{SRC} is absent, both policies
+return the same tables.}
 }
 \value{
 A list with tibbles \code{main}, \code{actes}, and \code{diag}.
@@ -21,23 +22,36 @@ A list with tibbles \code{main}, \code{actes}, and \code{diag}.
 Flattens PMSI stay payloads and returns three tables:
 \describe{
 \item{\code{main}}{movement-level PMSI rows after the selected source policy}
-\item{\code{actes}}{actes in long format (one row per acte), with the matching
-CCAM/CDAM \code{CODEACTE_LABEL} when available}
-\item{\code{diag}}{diagnoses derived from \code{DALL} (one row per token), with the
-matching CIM-10 \code{CODE_LABEL} when available}
+\item{\code{actes}}{actes in long format (one row per acte) from the rows the
+source policy keeps, with the matching CCAM/CDAM \code{CODEACTE_LABEL} when
+available}
+\item{\code{diag}}{diagnoses derived from \code{DALL} (one row per token) from the
+rows the source policy keeps, with the matching CIM-10 \code{CODE_LABEL} when
+available}
 }
 }
 \details{
 \code{DATENT}, \code{DATSORT}, and acte-level \code{DATEACTE} are parsed to \code{POSIXct} and
 corresponding \verb{HEURE_*} columns are derived as \code{hms} times when the raw input
-included an explicit time component. \code{actes} and \code{diag} remain complete and
-receive event-level stay dates computed from the complete \code{main}: minimum
-\code{DATENT} and maximum \code{DATSORT} per \code{PATID + EVTID}. For legacy payloads that
-do not contain \code{PATID}, the event bounds fall back to \code{EVTID}. \code{PATAGE} is
-numeric in every returned table that carries it. By default, the returned
-\code{main} applies \code{\link[=prefer_pmsi_src_c_over_dw]{prefer_pmsi_src_c_over_dw()}} after those bounds have been
-derived. Use \code{source_policy = "all"} to retain every normalized \code{main} row.
-\code{actes} and \code{diag} are not source-filtered.
+included an explicit time component. \code{actes} and \code{diag} receive event-level
+stay dates computed from the complete \code{main}: minimum \code{DATENT} and maximum
+\code{DATSORT} per \code{PATID + EVTID}. For legacy payloads that do not contain
+\code{PATID}, the event bounds fall back to \code{EVTID}. \code{PATAGE} is numeric in every
+returned table that carries it.
+
+By default, \code{\link[=prefer_pmsi_src_c_over_dw]{prefer_pmsi_src_c_over_dw()}} is applied, after those bounds have
+been derived, to the source rows that \code{main}, \code{actes}, and \code{diag} are built
+from. A \code{DW} row dropped from \code{main} therefore contributes no acte and no
+diagnosis either. Use \code{source_policy = "all"} to retain every source row in
+all three tables.
+
+Why the detail tables follow \code{main}: on one month of CHU PMSI (March 2025),
+units with both sources carried most of their diagnoses and actes on both
+rows, so unfiltered tables counted them twice (49,506 diagnosis rows for
+37,875 distinct stay codes). No \code{DW} acte was missing from the \code{C} row of its
+unit, and none of the diagnoses that only the \code{DW} row carried was found in
+CORA. Where the sources disagree on unit dates, \code{C} matches the CORA
+movement.
 }
 \examples{
 example_data <- list(

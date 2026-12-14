@@ -461,28 +461,42 @@ prefer_pmsi_src_c_over_dw <- function(main) {
 #' Flattens PMSI stay payloads and returns three tables:
 #' \describe{
 #'   \item{`main`}{movement-level PMSI rows after the selected source policy}
-#'   \item{`actes`}{actes in long format (one row per acte), with the matching
-#'   CCAM/CDAM `CODEACTE_LABEL` when available}
-#'   \item{`diag`}{diagnoses derived from `DALL` (one row per token), with the
-#'   matching CIM-10 `CODE_LABEL` when available}
+#'   \item{`actes`}{actes in long format (one row per acte) from the rows the
+#'   source policy keeps, with the matching CCAM/CDAM `CODEACTE_LABEL` when
+#'   available}
+#'   \item{`diag`}{diagnoses derived from `DALL` (one row per token) from the
+#'   rows the source policy keeps, with the matching CIM-10 `CODE_LABEL` when
+#'   available}
 #' }
 #'
 #' `DATENT`, `DATSORT`, and acte-level `DATEACTE` are parsed to `POSIXct` and
 #' corresponding `HEURE_*` columns are derived as `hms` times when the raw input
-#' included an explicit time component. `actes` and `diag` remain complete and
-#' receive event-level stay dates computed from the complete `main`: minimum
-#' `DATENT` and maximum `DATSORT` per `PATID + EVTID`. For legacy payloads that
-#' do not contain `PATID`, the event bounds fall back to `EVTID`. `PATAGE` is
-#' numeric in every returned table that carries it. By default, the returned
-#' `main` applies [prefer_pmsi_src_c_over_dw()] after those bounds have been
-#' derived. Use `source_policy = "all"` to retain every normalized `main` row.
-#' `actes` and `diag` are not source-filtered.
+#' included an explicit time component. `actes` and `diag` receive event-level
+#' stay dates computed from the complete `main`: minimum `DATENT` and maximum
+#' `DATSORT` per `PATID + EVTID`. For legacy payloads that do not contain
+#' `PATID`, the event bounds fall back to `EVTID`. `PATAGE` is numeric in every
+#' returned table that carries it.
+#'
+#' By default, [prefer_pmsi_src_c_over_dw()] is applied, after those bounds have
+#' been derived, to the source rows that `main`, `actes`, and `diag` are built
+#' from. A `DW` row dropped from `main` therefore contributes no acte and no
+#' diagnosis either. Use `source_policy = "all"` to retain every source row in
+#' all three tables.
+#'
+#' Why the detail tables follow `main`: on one month of CHU PMSI (March 2025),
+#' units with both sources carried most of their diagnoses and actes on both
+#' rows, so unfiltered tables counted them twice (49,506 diagnosis rows for
+#' 37,875 distinct stay codes). No `DW` acte was missing from the `C` row of its
+#' unit, and none of the diagnoses that only the `DW` row carried was found in
+#' CORA. Where the sources disagree on unit dates, `C` matches the CORA
+#' movement.
 #'
 #' @param data List of PMSI API entries (one list per stay).
-#' @param source_policy PMSI `main` source policy. `"c_over_dw"` (default)
-#'   removes `DW` rows only where `C` exists for the same
-#'   `PATID + EVTID + SEJUM + SEJUF`; `"all"` retains every normalized row.
-#'   If `SRC` is absent, both policies return the same `main`.
+#' @param source_policy PMSI source policy. `"c_over_dw"` (default) removes
+#'   `DW` rows only where `C` exists for the same
+#'   `PATID + EVTID + SEJUM + SEJUF`, before `main`, `actes`, and `diag` are
+#'   built; `"all"` retains every source row. If `SRC` is absent, both policies
+#'   return the same tables.
 #'
 #' @return A list with tibbles `main`, `actes`, and `diag`.
 #'
@@ -517,13 +531,18 @@ pmsi_normalize <- function(data, source_policy = c("c_over_dw", "all")) {
   cleaned <- .pmsi_prepare(data)
   complete_main <- .pmsi_main(cleaned)
   event_dates <- .pmsi_event_dates(complete_main)
-  actes <- .pmsi_attach_event_dates(.pmsi_actes(cleaned), event_dates)
-  diag <- .pmsi_attach_event_dates(.pmsi_diag(cleaned), event_dates)
+  kept <- if (identical(source_policy, "c_over_dw")) {
+    prefer_pmsi_src_c_over_dw(cleaned)
+  } else {
+    cleaned
+  }
   main <- if (identical(source_policy, "c_over_dw")) {
     prefer_pmsi_src_c_over_dw(complete_main)
   } else {
     complete_main
   }
+  actes <- .pmsi_attach_event_dates(.pmsi_actes(kept), event_dates)
+  diag <- .pmsi_attach_event_dates(.pmsi_diag(kept), event_dates)
 
   label_pmsi(
     list(

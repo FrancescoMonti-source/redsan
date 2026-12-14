@@ -68,7 +68,7 @@ test_that("C replaces DW only at the complete PMSI unit grain", {
   )
 })
 
-test_that("PMSI event bounds use complete main data at patient-event grain", {
+test_that("PMSI source policy filters every table; event bounds use complete main", {
   raw <- list(
     list(
       PATID = "P1", EVTID = "E1", ELTID = "L1",
@@ -108,13 +108,17 @@ test_that("PMSI event bounds use complete main data at patient-event grain", {
       complete_main = out_all$main$ELTID,
       actes = out$actes$CODEACTE,
       diag = out$diag$diag,
+      actes_all = out_all$actes$CODEACTE,
+      diag_all = out_all$diag$diag,
       bounds = bounds
     ),
     list(
       filtered_main = c("L2", "L3"),
       complete_main = c("L1", "L2", "L3"),
-      actes = c("ACTE1", "ACTE2", "ACTE3"),
-      diag = c("A41", "I10", "J20"),
+      actes = c("ACTE2", "ACTE3"),
+      diag = c("I10", "J20"),
+      actes_all = c("ACTE1", "ACTE2", "ACTE3"),
+      diag_all = c("A41", "I10", "J20"),
       bounds = list(
         actes = tibble::tibble(
           PATID = c("P1", "P2"),

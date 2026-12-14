@@ -5,7 +5,8 @@
 \title{Retrieve EDSAN data with adaptive batching}
 \usage{
 edsan_get(
-  module = c("doceds", "pmsi", "biol", "viro", "pancarte", "mouvement", "bact", "bactibs"),
+  module = c("doceds", "pmsi", "biol", "viro", "pancarte", "mouvement", "bact",
+    "bactibs"),
   what = c("data", "idtriplets"),
   query = list(),
   start_date = NULL,
@@ -28,7 +29,8 @@ edsan_get(
 )
 }
 \arguments{
-\item{module}{EDSAN module to query: \code{"doceds"}, \code{"pmsi"}, \code{"biol"}, \code{"viro"}, \code{"pancarte"}, \code{"mouvement"}, \code{"bact"}, or experimental \code{"bactibs"}.}
+\item{module}{EDSAN module to query: \code{"doceds"}, \code{"pmsi"}, \code{"biol"}, \code{"viro"},
+\code{"pancarte"}, \code{"mouvement"}, \code{"bact"}, or experimental \code{"bactibs"}.}
 
 \item{what}{Endpoint shape to request. \code{"data"} returns module payloads;
 \code{"idtriplets"} returns native identifier triplets unless extra \code{fields}
@@ -85,14 +87,17 @@ defaults to \code{PATID}, \code{EVTID}, \code{ELTID}, \code{PATAGE}, \code{PATSE
 \item{process}{If \code{TRUE} (default), a \code{what = "data"} payload for a module that
 has a processor is normalized before it is returned: \code{doceds} through
 \code{\link[=doceds_normalize]{doceds_normalize()}}, \code{pmsi} through \code{\link[=pmsi_normalize]{pmsi_normalize()}}, \code{biol} through
-\code{\link[=biol_normalize]{biol_normalize()}}, \code{viro} through \code{\link[=viro_normalize]{viro_normalize()}}, \code{pancarte} through \code{\link[=pancarte_normalize]{pancarte_normalize()}}, \code{mouvement} through \code{\link[=mouvement_normalize]{mouvement_normalize()}}, \code{bact} through \code{\link[=bact_normalize]{bact_normalize()}}, and \code{bactibs} through \code{\link[=bactibs_normalize]{bactibs_normalize()}}. Set \code{FALSE} to return the
+\code{\link[=biol_normalize]{biol_normalize()}}, \code{viro} through \code{\link[=viro_normalize]{viro_normalize()}}, and \code{pancarte} through
+\code{\link[=pancarte_normalize]{pancarte_normalize()}}, \code{mouvement} through \code{\link[=mouvement_normalize]{mouvement_normalize()}}, and
+\code{bact} through \code{\link[=bact_normalize]{bact_normalize()}}, and \code{bactibs} through
+\code{\link[=bactibs_normalize]{bactibs_normalize()}}. Set \code{FALSE} to return the
 raw payload unchanged -- the escape hatch for re-normalizing later with an
 updated \code{redsan}, auditing the payload, or caching the raw. \code{idtriplets}
 results pass through either way.}
 
-\item{source_policy}{Optional PMSI \code{main} source policy passed to
+\item{source_policy}{Optional PMSI source policy passed to
 \code{\link[=pmsi_normalize]{pmsi_normalize()}}. \code{NULL} uses its default (\code{"c_over_dw"}); \code{"all"} retains
-every normalized PMSI \code{main} row. An explicit value is valid only for
+every PMSI source row in \code{main}, \code{actes}, and \code{diag}. An explicit value is valid only for
 \code{module = "pmsi"}, \code{what = "data"}, and \code{process = TRUE}.}
 }
 \value{
@@ -121,15 +126,16 @@ Supported module date keys are:
 \item \code{bact}: \code{DATEPRELEV}. A one-day data batch sends a single date.
 \code{DATPRELEV} is also accepted as an explicit query or batch key.
 \item \code{bactibs}: \code{DATEPRELEV}. For normalized date ranges without an identifier
-  filter, each batch enumerates the requested calendar dates. Use
-  \code{periods_by = "1 week"} for weekly batches or \code{"1 day"} for individual dates.
-  Rows outside the dates requested in each batch are removed, including for a
-  single date passed in \code{query}. Raw range queries can return incomplete
-  results from EDSAN.
+filter, each batch enumerates the requested calendar dates. Use
+\code{periods_by = "1 week"} for weekly batches or \code{"1 day"} for individual dates.
+Rows outside the dates requested in each batch are removed, including for a
+single date passed in \code{query}. Raw range queries can return incomplete
+results from EDSAN.
 }
 
 Retrieval (batching, raw source fetch) and normalization (\code{\link[=doceds_normalize]{doceds_normalize()}},
-\code{\link[=pmsi_normalize]{pmsi_normalize()}}, \code{\link[=biol_normalize]{biol_normalize()}}, \code{\link[=viro_normalize]{viro_normalize()}}, \code{\link[=pancarte_normalize]{pancarte_normalize()}}) are separate concerns -- the raw payload is the expensive,
+\code{\link[=pmsi_normalize]{pmsi_normalize()}}, \code{\link[=biol_normalize]{biol_normalize()}}, \code{\link[=viro_normalize]{viro_normalize()}}, \code{\link[=pancarte_normalize]{pancarte_normalize()}}, \code{\link[=mouvement_normalize]{mouvement_normalize()}}, \code{\link[=bact_normalize]{bact_normalize()}}, \code{\link[=bactibs_normalize]{bactibs_normalize()}})
+are separate concerns -- the raw payload is the expensive,
 cacheable artifact -- but because a \code{what = "data"} call almost always wants the
 analysis tables, \code{edsan_get()} chains the matching processor by default. Pass
 \code{process = FALSE} to keep the two steps apart and hold the raw payload.
@@ -148,7 +154,7 @@ pmsi <- edsan_get(
 )
 pmsi$main
 
-# Keep every normalized PMSI main source row without breaking the retrieval
+# Keep every PMSI source row without breaking the retrieval
 # and processing flow.
 pmsi_all_sources <- edsan_get(
   module = "pmsi",
