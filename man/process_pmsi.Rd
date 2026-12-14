@@ -11,8 +11,8 @@ process_pmsi(data, source_policy = c("c_over_dw", "all"))
 
 \item{source_policy}{PMSI source policy. \code{"c_over_dw"} (default) removes
 \code{DW} rows only where \code{C} exists for the same
-\code{PATID + EVTID + SEJUM + SEJUF}, before \code{main}, \code{actes}, and \code{diag} are
-built; \code{"all"} retains every source row. If \code{SRC} is absent, both policies
+\code{PATID + EVTID + SEJUM + SEJUF}, before \code{main} and \code{diag} are built;
+\code{actes} keeps every source row. \code{"all"} retains every source row. If \code{SRC} is absent, both policies
 return the same tables.}
 }
 \value{

@@ -11,8 +11,8 @@ pmsi_normalize(data, source_policy = c("c_over_dw", "all"))
 
 \item{source_policy}{PMSI source policy. \code{"c_over_dw"} (default) removes
 \code{DW} rows only where \code{C} exists for the same
-\code{PATID + EVTID + SEJUM + SEJUF}, before \code{main}, \code{actes}, and \code{diag} are
-built; \code{"all"} retains every source row. If \code{SRC} is absent, both policies
+\code{PATID + EVTID + SEJUM + SEJUF}, before \code{main} and \code{diag} are built;
+\code{actes} keeps every source row. \code{"all"} retains every source row. If \code{SRC} is absent, both policies
 return the same tables.}
 }
 \value{
@@ -40,18 +40,18 @@ stay dates computed from the complete \code{main}: minimum \code{DATENT} and max
 returned table that carries it.
 
 By default, \code{\link[=prefer_pmsi_src_c_over_dw]{prefer_pmsi_src_c_over_dw()}} is applied, after those bounds have
-been derived, to the source rows that \code{main}, \code{actes}, and \code{diag} are built
-from. A \code{DW} row dropped from \code{main} therefore contributes no acte and no
-diagnosis either. Use \code{source_policy = "all"} to retain every source row in
-all three tables.
+been derived, to the source rows that \code{main} and \code{diag} are built from. A
+\code{DW} row dropped from \code{main} therefore contributes no diagnosis either.
+\code{actes} is built from every source row under both policies. Use
+\code{source_policy = "all"} to retain every source row in \code{main} and \code{diag}.
 
-Why the detail tables follow \code{main}: on one month of CHU PMSI (March 2025),
-units with both sources carried most of their diagnoses and actes on both
-rows, so unfiltered tables counted them twice (49,506 diagnosis rows for
-37,875 distinct stay codes). No \code{DW} acte was missing from the \code{C} row of its
-unit, and none of the diagnoses that only the \code{DW} row carried was found in
-CORA. Where the sources disagree on unit dates, \code{C} matches the CORA
-movement.
+Why \code{diag} follows \code{main}: on one month of CHU PMSI (March 2025), units with
+both sources carried most of their diagnoses on both rows, so an unfiltered
+\code{diag} counted them twice (49,506 diagnosis rows for 37,875 distinct stay
+codes), and none of the diagnoses that only the \code{DW} row carried was found
+in CORA. Where the sources disagree on unit dates, \code{C} matches the CORA
+movement. The same month did not measure whether a \code{DW} row carries actes
+its \code{C} row lacks, so \code{actes} is not filtered.
 }
 \examples{
 example_data <- list(

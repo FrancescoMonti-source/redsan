@@ -165,7 +165,8 @@
 #' The function preserves the input columns, column types, and retained row
 #' order, including `ELTID`.
 #'
-#' @param main A PMSI main data frame. When `SRC` is present, `PATID`, `EVTID`,
+#' @param main A PMSI data frame: main rows, or the prepared source rows they
+#'   are built from. When `SRC` is present, `PATID`, `EVTID`,
 #'   `SEJUM`, and `SEJUF` must also be present so the precedence group is
 #'   defined.
 #'
@@ -478,24 +479,24 @@ prefer_pmsi_src_c_over_dw <- function(main) {
 #' returned table that carries it.
 #'
 #' By default, [prefer_pmsi_src_c_over_dw()] is applied, after those bounds have
-#' been derived, to the source rows that `main`, `actes`, and `diag` are built
-#' from. A `DW` row dropped from `main` therefore contributes no acte and no
-#' diagnosis either. Use `source_policy = "all"` to retain every source row in
-#' all three tables.
+#' been derived, to the source rows that `main` and `diag` are built from. A
+#' `DW` row dropped from `main` therefore contributes no diagnosis either.
+#' `actes` is built from every source row under both policies. Use
+#' `source_policy = "all"` to retain every source row in `main` and `diag`.
 #'
-#' Why the detail tables follow `main`: on one month of CHU PMSI (March 2025),
-#' units with both sources carried most of their diagnoses and actes on both
-#' rows, so unfiltered tables counted them twice (49,506 diagnosis rows for
-#' 37,875 distinct stay codes). No `DW` acte was missing from the `C` row of its
-#' unit, and none of the diagnoses that only the `DW` row carried was found in
-#' CORA. Where the sources disagree on unit dates, `C` matches the CORA
-#' movement.
+#' Why `diag` follows `main`: on one month of CHU PMSI (March 2025), units with
+#' both sources carried most of their diagnoses on both rows, so an unfiltered
+#' `diag` counted them twice (49,506 diagnosis rows for 37,875 distinct stay
+#' codes), and none of the diagnoses that only the `DW` row carried was found
+#' in CORA. Where the sources disagree on unit dates, `C` matches the CORA
+#' movement. The same month did not measure whether a `DW` row carries actes
+#' its `C` row lacks, so `actes` is not filtered.
 #'
 #' @param data List of PMSI API entries (one list per stay).
 #' @param source_policy PMSI source policy. `"c_over_dw"` (default) removes
 #'   `DW` rows only where `C` exists for the same
-#'   `PATID + EVTID + SEJUM + SEJUF`, before `main`, `actes`, and `diag` are
-#'   built; `"all"` retains every source row. If `SRC` is absent, both policies
+#'   `PATID + EVTID + SEJUM + SEJUF`, before `main` and `diag` are built;
+#'   `actes` keeps every source row. `"all"` retains every source row. If `SRC` is absent, both policies
 #'   return the same tables.
 #'
 #' @return A list with tibbles `main`, `actes`, and `diag`.
@@ -536,12 +537,11 @@ pmsi_normalize <- function(data, source_policy = c("c_over_dw", "all")) {
   } else {
     cleaned
   }
-  main <- if (identical(source_policy, "c_over_dw")) {
-    prefer_pmsi_src_c_over_dw(complete_main)
-  } else {
-    complete_main
-  }
-  actes <- .pmsi_attach_event_dates(.pmsi_actes(kept), event_dates)
+  main <- .pmsi_main(kept)
+  # actes stay unfiltered: whether a DW row carries actes its C row lacks has
+  # not been measured, and a duplicate can be removed later where a lost acte
+  # cannot be recovered.
+  actes <- .pmsi_attach_event_dates(.pmsi_actes(cleaned), event_dates)
   diag <- .pmsi_attach_event_dates(.pmsi_diag(kept), event_dates)
 
   label_pmsi(

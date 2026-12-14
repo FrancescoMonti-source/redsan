@@ -1,11 +1,11 @@
 # redsan (development)
 
 - `pmsi_normalize()`, and so `edsan_get(module = "pmsi")`, now applies the
-  default `C`-over-`DW` source policy to `actes` and `diag` as well as `main`:
-  a `DW` row dropped from `main` contributes no acte and no diagnosis. Before,
-  units carried by both sources had their diagnoses and actes counted twice.
-  `source_policy = "all"` keeps every source row in all three tables. Callers
-  that counted diagnoses or actes will see fewer rows.
+  default `C`-over-`DW` source policy to `diag` as well as `main`: a `DW` row
+  dropped from `main` contributes no diagnosis. Before, units carried by both
+  sources had their diagnoses counted twice. `actes` is unchanged and keeps
+  every source row. `source_policy = "all"` keeps every source row. Callers
+  that counted diagnoses will see fewer rows.
 
 - Add `cora_ghs_fallback()`: for CORA stays, the GHS and tariff each RSS would
   fall to if some diagnosis codes were removed, next to the current GHS amount.

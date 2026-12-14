@@ -97,7 +97,7 @@ results pass through either way.}
 
 \item{source_policy}{Optional PMSI source policy passed to
 \code{\link[=pmsi_normalize]{pmsi_normalize()}}. \code{NULL} uses its default (\code{"c_over_dw"}); \code{"all"} retains
-every PMSI source row in \code{main}, \code{actes}, and \code{diag}. An explicit value is valid only for
+every PMSI source row in \code{main} and \code{diag} (\code{actes} always keeps them). An explicit value is valid only for
 \code{module = "pmsi"}, \code{what = "data"}, and \code{process = TRUE}.}
 }
 \value{
@@ -154,7 +154,7 @@ pmsi <- edsan_get(
 )
 pmsi$main
 
-# Keep every PMSI source row without breaking the retrieval
+# Keep every PMSI main and diag source row without breaking the retrieval
 # and processing flow.
 pmsi_all_sources <- edsan_get(
   module = "pmsi",
