@@ -39,11 +39,11 @@
       paste(
         "PMSI main contains movement-level rows; DATENT/DATSORT define source intervals.",
         "Default processing applies C over DW within each patient-event unit,",
-        "to main, actes and diag alike; use source_policy = 'all' to retain every source row."
+        "to main and diag; use source_policy = 'all' to retain every source row."
       ),
-      "Complete PMSI procedure table; DATEACTE is a point time when present.",
+      "PMSI procedure table from every source row; DATEACTE is a point time when present.",
       paste(
-        "Complete PMSI diagnosis table parsed from DALL; diagnoses inherit",
+        "PMSI diagnosis table parsed from DALL after the source policy; diagnoses inherit",
         "PATID + EVTID limits from the complete main table."
       ),
       "Biology results; analyte/value/unit columns depend on the returned payload.",

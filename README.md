@@ -93,9 +93,10 @@ pmsi_all_sources <- pmsi_normalize(raw_pmsi, source_policy = "all")
 `pmsi_normalize()` returns exactly `list(main, actes, diag)`. Its default
 `source_policy = "c_over_dw"` applies the PMSI rule `C > DW` within each
 `PATID + EVTID + SEJUM + SEJUF`: `DW` is removed where `C` exists and remains
-the fallback otherwise. The rule applies to the source rows behind all three
-tables, so a dropped `DW` row contributes no acte and no diagnosis.
-`source_policy = "all"` retains every source row. Event limits inherited by
+the fallback otherwise. The rule applies to the source rows behind `main` and
+`diag`, so a dropped `DW` row contributes no diagnosis. `actes` keeps every
+source row: whether a `DW` row carries actes its `C` row lacks is not measured
+yet. `source_policy = "all"` retains every source row. Event limits inherited by
 `actes` and `diag` are always derived from the complete `main` before that
 policy is applied. `pmsi_normalize()` reuses `label_pmsi()` to add the
 matching CIM-10 `CODE_LABEL` to `diag` and CCAM/CDAM `CODEACTE_LABEL` to

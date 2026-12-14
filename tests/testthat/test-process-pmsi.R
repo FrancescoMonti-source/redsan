@@ -68,7 +68,7 @@ test_that("C replaces DW only at the complete PMSI unit grain", {
   )
 })
 
-test_that("PMSI source policy filters every table; event bounds use complete main", {
+test_that("PMSI source policy filters main and diag, not actes; bounds use complete main", {
   raw <- list(
     list(
       PATID = "P1", EVTID = "E1", ELTID = "L1",
@@ -87,6 +87,12 @@ test_that("PMSI source policy filters every table; event bounds use complete mai
       SEJUM = "U2", SEJUF = "F2", SRC = "C",
       DATENT = "05/03/2024 09:00", DATSORT = "06/03/2024",
       DALL = "03:J20", CODEACTE1 = "ACTE3", DATEACTE1 = "2024-03-05"
+    ),
+    list(
+      PATID = "P3", EVTID = "E2", ELTID = "L4",
+      SEJUM = "U3", SEJUF = "F3", SRC = "DW",
+      DATENT = "07/04/2024 09:00", DATSORT = "08/04/2024",
+      DALL = "01:K20", CODEACTE1 = "ACTE4", DATEACTE1 = "2024-04-07"
     )
   )
 
@@ -113,24 +119,24 @@ test_that("PMSI source policy filters every table; event bounds use complete mai
       bounds = bounds
     ),
     list(
-      filtered_main = c("L2", "L3"),
-      complete_main = c("L1", "L2", "L3"),
-      actes = c("ACTE2", "ACTE3"),
-      diag = c("I10", "J20"),
-      actes_all = c("ACTE1", "ACTE2", "ACTE3"),
-      diag_all = c("A41", "I10", "J20"),
+      filtered_main = c("L2", "L3", "L4"),
+      complete_main = c("L1", "L2", "L3", "L4"),
+      actes = c("ACTE1", "ACTE2", "ACTE3", "ACTE4"),
+      diag = c("I10", "J20", "K20"),
+      actes_all = c("ACTE1", "ACTE2", "ACTE3", "ACTE4"),
+      diag_all = c("A41", "I10", "J20", "K20"),
       bounds = list(
         actes = tibble::tibble(
-          PATID = c("P1", "P2"),
-          EVTID = c("E1", "E1"),
-          DATENT = as.Date(c("2024-01-10", "2024-03-05")),
-          DATSORT = as.Date(c("2024-02-03", "2024-03-06"))
+          PATID = c("P1", "P2", "P3"),
+          EVTID = c("E1", "E1", "E2"),
+          DATENT = as.Date(c("2024-01-10", "2024-03-05", "2024-04-07")),
+          DATSORT = as.Date(c("2024-02-03", "2024-03-06", "2024-04-08"))
         ),
         diag = tibble::tibble(
-          PATID = c("P1", "P2"),
-          EVTID = c("E1", "E1"),
-          DATENT = as.Date(c("2024-01-10", "2024-03-05")),
-          DATSORT = as.Date(c("2024-02-03", "2024-03-06"))
+          PATID = c("P1", "P2", "P3"),
+          EVTID = c("E1", "E1", "E2"),
+          DATENT = as.Date(c("2024-01-10", "2024-03-05", "2024-04-07")),
+          DATSORT = as.Date(c("2024-02-03", "2024-03-06", "2024-04-08"))
         )
       )
     )

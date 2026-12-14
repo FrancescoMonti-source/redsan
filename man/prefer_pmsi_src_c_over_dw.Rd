@@ -7,7 +7,8 @@
 prefer_pmsi_src_c_over_dw(main)
 }
 \arguments{
-\item{main}{A PMSI main data frame. When \code{SRC} is present, \code{PATID}, \code{EVTID},
+\item{main}{A PMSI data frame: main rows, or the prepared source rows they
+are built from. When \code{SRC} is present, \code{PATID}, \code{EVTID},
 \code{SEJUM}, and \code{SEJUF} must also be present so the precedence group is
 defined.}
 }
