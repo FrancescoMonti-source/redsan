@@ -7,6 +7,10 @@
 #' @param ... Named options forwarded to the source's connection factory.
 #'   CORA accepts `ojdbc_jar` and `ks_path`. ICCA accepts `instance`
 #'   (`"adult"`, the default, or `"ped"`), `driver`, `database`, and `tds_version`.
+#'   When `driver` is omitted, ICCA selects the first registered driver in this
+#'   order, starting with `"FreeTDS"`, followed by `"ODBC Driver 18 for SQL Server"`,
+#'   `"ODBC Driver 17 for SQL Server"`, `"SQL Server Native Client 11.0"`,
+#'   `"SQL Server"`. `tds_version` applies to FreeTDS connections.
 #'   Softalmo accepts `driver` (default `"SQL Server"` on Windows and
 #'   `"FreeTDS"` elsewhere), `database` (default `"Softalmo"`), `tds_version`
 #'   (default `"7.4"` for FreeTDS), and `ks_path` (defaults to the active d2imr
@@ -53,4 +57,34 @@ db_connect <- function(source, ...) {
     icca = .icca_connect(...),
     softalmo = .softalmo_connect(...)
   )
+}
+
+.sql_server_odbc_connect <- function(driver, server, port, database, user,
+                                     password, tds_version) {
+  user <- .sql_server_odbc_credential(user)
+  password <- .sql_server_odbc_credential(password)
+
+  microsoft_driver <- grepl(
+    "^(SQL Server( Native Client [0-9.]+)?|ODBC Driver [0-9]+ for SQL Server)$",
+    driver, ignore.case = TRUE
+  )
+  if (microsoft_driver) {
+    return(DBI::dbConnect(
+      odbc::odbc(), driver = driver, server = paste0("tcp:", server, ",", port),
+      database = database, uid = user, pwd = password
+    ))
+  }
+
+  DBI::dbConnect(
+    odbc::odbc(), driver = driver, server = server, Port = port,
+    database = database, uid = user, pwd = password, TDS_Version = tds_version
+  )
+}
+
+.sql_server_odbc_credential <- function(value) {
+  # SQL Server treats single and double quote wrappers as credential characters.
+  if (grepl("[{}=;]", value) || !identical(trimws(value), value)) {
+    return(I(paste0("{", gsub("}", "}}", value, fixed = TRUE), "}")))
+  }
+  value
 }

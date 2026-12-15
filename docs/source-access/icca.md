@@ -4,7 +4,21 @@ This note records what has been verified empirically about the ICCA reporting da
 
 ## Access path
 
-`redsan` accesses ICCA natively from R through DBI + ODBC + FreeTDS. The high-level pseudonymized path starts from an EDSaN EVTID:
+`redsan` accesses ICCA through DBI and ODBC. It selects the first registered
+driver in the following order.
+
+1. `FreeTDS`
+2. `ODBC Driver 18 for SQL Server`
+3. `ODBC Driver 17 for SQL Server`
+4. `SQL Server Native Client 11.0`
+5. `SQL Server`
+
+To select a registered driver explicitly, call
+`db_connect("icca", instance = "ped", driver = "SQL Server")` and pass the
+connection to the ICCA functions. Driver 18 encrypts connections and validates
+the server certificate by default. See the [Microsoft driver documentation](https://learn.microsoft.com/en-us/sql/connect/odbc/major-version-differences).
+
+The high-level pseudonymized path starts from an EDSaN EVTID:
 
 ```text
 EVTID

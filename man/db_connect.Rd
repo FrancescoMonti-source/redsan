@@ -12,6 +12,10 @@ db_connect(source, ...)
 \item{...}{Named options forwarded to the source's connection factory.
 CORA accepts \code{ojdbc_jar} and \code{ks_path}. ICCA accepts \code{instance}
 (\code{"adult"}, the default, or \code{"ped"}), \code{driver}, \code{database}, and \code{tds_version}.
+When \code{driver} is omitted, ICCA selects the first registered driver in this
+order, starting with \code{"FreeTDS"}, followed by \code{"ODBC Driver 18 for SQL Server"},
+\code{"ODBC Driver 17 for SQL Server"}, \code{"SQL Server Native Client 11.0"},
+\code{"SQL Server"}. \code{tds_version} applies to FreeTDS connections.
 Softalmo accepts \code{driver} (default \code{"SQL Server"} on Windows and
 \code{"FreeTDS"} elsewhere), \code{database} (default \code{"Softalmo"}), \code{tds_version}
 (default \code{"7.4"} for FreeTDS), and \code{ks_path} (defaults to the active d2imr
