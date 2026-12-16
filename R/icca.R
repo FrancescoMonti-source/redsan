@@ -97,13 +97,31 @@
   switch(instance, adult = "iccaadu", ped = "iccaped")
 }
 
+.icca_odbc_driver <- function() {
+  installed <- odbc::odbcListDrivers()$name
+  preferred <- c("FreeTDS", "ODBC Driver 18 for SQL Server", "ODBC Driver 17 for SQL Server",
+                 "SQL Server Native Client 11.0", "SQL Server")
+  matches <- match(tolower(preferred), tolower(installed))
+  driver <- installed[matches[!is.na(matches)]][1L]
+  if (length(driver) != 1L || is.na(driver)) {
+    stop(
+      "No supported ICCA ODBC driver found. Automatic selection recognizes ",
+      paste(preferred, collapse = ", "), ". Check `odbc::odbcListDrivers()` ",
+      "or specify a registered driver with `db_connect('icca', driver = ...)`.",
+      call. = FALSE
+    )
+  }
+  driver
+}
+
 .icca_connect <- function(instance = c("adult", "ped"),
-                          driver = "FreeTDS", database = "CISReportingDB",
+                          driver = NULL, database = "CISReportingDB",
                           tds_version = "7.4") {
   .icca_require_namespace("DBI", "connection setup")
   .icca_require_namespace("odbc", "connection setup")
 
   prefix <- .icca_instance_prefix(instance)
+  if (is.null(driver)) driver <- .icca_odbc_driver()
   key <- function(suffix) paste0("db.", prefix, ".", suffix)
 
   server <- .icca_keystore_value(key("srv"))
@@ -120,16 +138,7 @@
   }
 
   tryCatch(
-    DBI::dbConnect(
-      odbc::odbc(),
-      Driver = driver,
-      Server = server,
-      Port = port,
-      Database = database,
-      UID = user,
-      PWD = password,
-      TDS_Version = tds_version
-    ),
+    .sql_server_odbc_connect(driver, server, port, database, user, password, tds_version),
     error = function(e) {
       stop("Could not connect to ICCA: ", conditionMessage(e), call. = FALSE)
     }

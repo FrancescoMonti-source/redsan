@@ -42,26 +42,5 @@
     }
   }
 
-  user <- .softalmo_odbc_credential(user)
-  password <- .softalmo_odbc_credential(password)
-
-  if (grepl("SQL Server", driver, ignore.case = TRUE)) {
-    return(DBI::dbConnect(
-      odbc::odbc(), driver = driver, server = paste0("tcp:", server, ",", port),
-      database = database, uid = user, pwd = password
-    ))
-  }
-
-  DBI::dbConnect(
-    odbc::odbc(), driver = driver, server = server, Port = port,
-    database = database, uid = user, pwd = password, TDS_Version = tds_version
-  )
-}
-
-.softalmo_odbc_credential <- function(value) {
-  # SQL Server treats single and double quote wrappers as credential characters.
-  if (grepl("[{}=;]", value) || !identical(trimws(value), value)) {
-    return(I(paste0("{", gsub("}", "}}", value, fixed = TRUE), "}")))
-  }
-  value
+  .sql_server_odbc_connect(driver, server, port, database, user, password, tds_version)
 }
