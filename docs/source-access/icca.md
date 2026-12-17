@@ -165,6 +165,25 @@ and `DAR.PtAssessment` depends on `dbo.PtAssessment` plus dictionary/descriptor 
 
 A view dependency tells us which objects are used, but not necessarily the exact join columns. Exact join predicates remain available from the view definition when needed.
 
+### Reading relations in either direction
+
+Each row reads left to right. The object in `from_*` references the object in
+`to_*`. Look at `from_type` and `to_type` to distinguish a table from a view,
+especially when the objects share a name.
+
+```r
+# Which objects does the view use?
+icca_relations("DAR.PtAssessment", direction = "depends_on")
+
+# Which objects reference the underlying table?
+icca_relations("dbo.PtAssessment", direction = "used_by")
+```
+
+Both results include the same row, with the view `DAR.PtAssessment` on the
+left and the table `dbo.PtAssessment` on the right. The same convention applies
+to foreign keys. The table holding the foreign key is on the left.
+`"out"` and `"in"` are aliases for `"depends_on"` and `"used_by"` respectively.
+
 ## ICCA is a graph, not a fixed source list
 
 The reporting database contains hundreds of related objects. Only a subset contains `encounterId` directly. This does **not** imply that other clinical objects are unrelated to an encounter: they may be linked through `patientId`, `episodeId`, `systemId`, order/intervention/document identifiers, or longer relation paths.

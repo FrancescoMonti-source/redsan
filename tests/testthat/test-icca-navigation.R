@@ -10,6 +10,36 @@ test_that("ICCA source names are schema-qualified and aliases stay convenient", 
   expect_error(redsan:::.icca_normalize_source("PatientAssessment"), "schema.object")
 })
 
+test_that("ICCA relation directions preserve the referencing and referenced objects", {
+  edges <- tibble::tibble(
+    relation_type = c("view_dependency", "view_dependency", "foreign_key"),
+    from_schema = c("DAR", "DAR", "dbo"),
+    from_object = c("PatientAssessment", "PtAssessment", "PtAssessment"),
+    from_type = c("view", "view", "table"),
+    to_schema = c("DAR", "dbo", "dbo"),
+    to_object = c("PtAssessment", "PtAssessment", "D_Encounter"),
+    to_type = c("view", "table", "table")
+  )
+  testthat::local_mocked_bindings(
+    .icca_relation_rows = function(connection) edges,
+    .package = "redsan"
+  )
+  relations <- function(source, direction = "both") {
+    icca_relations(source, direction, connection = "mock")
+  }
+
+  view <- "DAR.PtAssessment"
+  table_name <- "dbo.PtAssessment"
+  expect_identical(relations(view, "depends_on"), edges[2, ])
+  expect_identical(relations(view, "used_by"), edges[1, ])
+  expect_identical(relations(table_name, "used_by"), edges[2, ])
+  expect_identical(relations(table_name, "depends_on"), edges[3, ])
+  expect_identical(relations(view, "out"), relations(view, "depends_on"))
+  expect_identical(relations(view, "in"), relations(view, "used_by"))
+  expect_identical(relations(view), edges[1:2, ])
+  expect_identical(relations(NULL), edges)
+})
+
 test_that("ICCA link choice prefers encounterId and requires explicit broader linkage", {
   object <- tibble::tibble(
     has_encounter_id = TRUE,

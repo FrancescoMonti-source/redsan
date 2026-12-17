@@ -213,9 +213,11 @@ icca_catalog <- function(search = NULL, schema = NULL, type = NULL,
     "  'foreign_key' AS relation_type,",
     "  OBJECT_SCHEMA_NAME(fk.parent_object_id) AS from_schema,",
     "  OBJECT_NAME(fk.parent_object_id) AS from_object,",
+    "  'table' AS from_type,",
     "  pc.name AS from_column,",
     "  OBJECT_SCHEMA_NAME(fk.referenced_object_id) AS to_schema,",
     "  OBJECT_NAME(fk.referenced_object_id) AS to_object,",
+    "  'table' AS to_type,",
     "  rc.name AS to_column,",
     "  fk.name AS relation_name",
     "FROM CISReportingDB.sys.foreign_keys fk",
@@ -234,12 +236,17 @@ icca_catalog <- function(search = NULL, schema = NULL, type = NULL,
     "  'view_dependency' AS relation_type,",
     "  OBJECT_SCHEMA_NAME(d.referencing_id) AS from_schema,",
     "  OBJECT_NAME(d.referencing_id) AS from_object,",
+    "  'view' AS from_type,",
     "  CAST(NULL AS nvarchar(128)) AS from_column,",
     "  COALESCE(d.referenced_schema_name, OBJECT_SCHEMA_NAME(d.referenced_id)) AS to_schema,",
     "  COALESCE(d.referenced_entity_name, OBJECT_NAME(d.referenced_id)) AS to_object,",
+    "  CASE ref.type WHEN 'U' THEN 'table' WHEN 'V' THEN 'view'",
+    "    ELSE LOWER(ref.type_desc) END AS to_type,",
     "  CAST(NULL AS nvarchar(128)) AS to_column,",
     "  CAST(NULL AS nvarchar(128)) AS relation_name",
     "FROM CISReportingDB.sys.sql_expression_dependencies d",
+    "LEFT JOIN CISReportingDB.sys.objects ref",
+    "  ON d.referenced_class = 1 AND ref.object_id = d.referenced_id",
     "WHERE OBJECTPROPERTY(d.referencing_id, 'IsView') = 1"
   )
 
@@ -258,14 +265,20 @@ icca_catalog <- function(search = NULL, schema = NULL, type = NULL,
 #'
 #' @param source Optional `schema.object`. When supplied, only relations touching
 #'   that object are returned.
-#' @param direction With `source`, return relations going `"out"`, coming
-#'   `"in"`, or `"both"` directions.
+#' @param direction With `source`, use `"depends_on"` (alias `"out"`) to find
+#'   objects it references, or `"used_by"` (alias `"in"`) to find objects that
+#'   reference it. The default `"both"` includes both directions. Without
+#'   `source`, all relations are returned.
 #' @param connection Optional existing ICCA DBI connection.
 #' @param instance ICCA instance to inspect: `"adult"` (default) or `"ped"`.
 #'   Ignored when `connection` is supplied explicitly.
-#' @return A tibble of relation edges.
+#' @return A tibble with the referencing object in `from_*` and the referenced
+#'   object in `to_*`, regardless of direction. `from_type` and `to_type` give
+#'   the object types (`"table"`, `"view"`, or another SQL Server type
+#'   description in lowercase). An unresolved reference has `NA` for `to_type`.
 #' @export
-icca_relations <- function(source = NULL, direction = c("both", "out", "in"),
+icca_relations <- function(source = NULL,
+                           direction = c("both", "depends_on", "used_by", "out", "in"),
                            connection = NULL, instance = c("adult", "ped")) {
   direction <- match.arg(direction)
   instance <- match.arg(instance)
@@ -285,9 +298,9 @@ icca_relations <- function(source = NULL, direction = c("both", "out", "in"),
     to_match <- !is.na(out$to_schema) & !is.na(out$to_object) &
       tolower(out$to_schema) == tolower(src$schema) &
       tolower(out$to_object) == tolower(src$object)
-    if (identical(direction, "out")) {
+    if (direction %in% c("depends_on", "out")) {
       keep <- from_match
-    } else if (identical(direction, "in")) {
+    } else if (direction %in% c("used_by", "in")) {
       keep <- to_match
     } else {
       keep <- from_match | to_match

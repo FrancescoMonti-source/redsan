@@ -1,5 +1,11 @@
 # redsan (development)
 
+- `icca_relations()` accepts `"depends_on"` and `"used_by"` as aliases for
+  `"out"` and `"in"`. The new `from_type` and `to_type` columns identify
+  tables and views in both `icca_relations()` and `icca_describe()$relations`.
+  Callers selecting columns by position should switch to column names because
+  each type now follows the corresponding object name.
+
 - `pmsi_normalize()`, and so `edsan_get(module = "pmsi")`, now applies the
   default `C`-over-`DW` source policy to `diag` as well as `main`: a `DW` row
   dropped from `main` contributes no diagnosis. Before, units carried by both

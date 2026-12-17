@@ -6,7 +6,7 @@
 \usage{
 icca_relations(
   source = NULL,
-  direction = c("both", "out", "in"),
+  direction = c("both", "depends_on", "used_by", "out", "in"),
   connection = NULL,
   instance = c("adult", "ped")
 )
@@ -15,8 +15,10 @@ icca_relations(
 \item{source}{Optional \code{schema.object}. When supplied, only relations touching
 that object are returned.}
 
-\item{direction}{With \code{source}, return relations going \code{"out"}, coming
-\code{"in"}, or \code{"both"} directions.}
+\item{direction}{With \code{source}, use \code{"depends_on"} (alias \code{"out"}) to find
+objects it references, or \code{"used_by"} (alias \code{"in"}) to find objects that
+reference it. The default \code{"both"} includes both directions. Without
+\code{source}, all relations are returned.}
 
 \item{connection}{Optional existing ICCA DBI connection.}
 
@@ -24,7 +26,10 @@ that object are returned.}
 Ignored when \code{connection} is supplied explicitly.}
 }
 \value{
-A tibble of relation edges.
+A tibble with the referencing object in \verb{from_*} and the referenced
+object in \verb{to_*}, regardless of direction. \code{from_type} and \code{to_type} give
+the object types (\code{"table"}, \code{"view"}, or another SQL Server type
+description in lowercase). An unresolved reference has \code{NA} for \code{to_type}.
 }
 \description{
 Combines SQL Server foreign keys (table-to-table column relations) with SQL
