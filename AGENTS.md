@@ -32,6 +32,23 @@ Unit tests live in `tests/testthat/test-<kebab-case>.R`, matching their source m
 
 ---
 
+## Versioning before handing off a patch
+
+- In the final summary or PR description, recommend a release impact and give
+  one sentence explaining it: `none` for internal-only changes, `patch` for a
+  backward-compatible fix, `minor` for a backward-compatible addition, or
+  `major` for an incompatible change. Consider documented outputs, schemas,
+  defaults, and behavior as well as function signatures.
+- For a user-visible change, update `NEWS.md` under `# redsan (development)`
+  in the same patch. Note any action callers need to take. Skip the changelog
+  for internal-only changes.
+- For ordinary patches, leave `Version` in `DESCRIPTION` unchanged and do not
+  create tags or publish a release. The recommendation is not a version bump;
+  a release is a separate, explicitly requested action. Choose its bump from
+  all changes since the last release, not just the final patch.
+
+---
+
 ## Document Trimming
 
 `trim_doceds_onnx()` is the sole document trimmer. It delegates inference to a
