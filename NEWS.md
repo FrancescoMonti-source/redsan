@@ -42,6 +42,9 @@
 - **Changes labels.** `edsan_reference()` keeps a label that contains a `;` in one
   piece. The CCAM label of `YYYY010` and the CDAM label of `U712` were cut, and
   the rest of their text appeared as four rows whose code was not a code.
+- **Changes labels.** Repair the accents of 82 `csarr` labels, such as
+  `PSYCHOLOGIQUE À VISÉE`. Code that compares these labels as text must expect
+  the repaired spelling.
 
 # redsan 2.2.1
 
