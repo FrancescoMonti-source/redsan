@@ -36,9 +36,6 @@
 - `icca_get()` sends long stay lists in batches of 900 values. One request held
   every value before, and SQL Server refuses more than 2,100 parameters.
 - `icca_catalog(search = )` ignores case, as its help page says.
-- `edsan_get(module = "pmsi")` stops before the first request when `fields` asks
-  for `SRC` without `PATID`, `EVTID`, `SEJUM`, and `SEJUF`. It failed with the
-  same demand after the whole download.
 - **Changes labels.** `edsan_reference()` keeps a label that contains a `;` in one
   piece. The CCAM label of `YYYY010` and the CDAM label of `U712` were cut, and
   the rest of their text appeared as four rows whose code was not a code.

@@ -189,9 +189,6 @@
   data %>% dplyr::select(dplyr::any_of(cols)) %>% dplyr::distinct()
 }
 
-# The four columns that define a unit, then the source being compared.
-.pmsi_source_policy_columns <- c("PATID", "EVTID", "SEJUM", "SEJUF", "SRC")
-
 #' Prefer PMSI source C over DW within each unit
 #'
 #' Applies the PMSI source rule used by [pmsi_normalize()] by default.
@@ -233,7 +230,7 @@ prefer_pmsi_src_c_over_dw <- function(main) {
 
   if (!"SRC" %in% names(main)) return(main)
 
-  required <- .pmsi_source_policy_columns
+  required <- c("PATID", "EVTID", "SEJUM", "SEJUF", "SRC")
   missing <- setdiff(required, names(main))
   if (length(missing) > 0) {
     stop(

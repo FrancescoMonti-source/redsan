@@ -835,21 +835,6 @@ edsan_get <- function(
     source_policy <- match.arg(source_policy, c("c_over_dw", "all"))
   }
 
-  # Without this, the normalizer refuses the payload once it is downloaded.
-  if (identical(module, "pmsi") && identical(what, "data") && isTRUE(process) &&
-      !identical(source_policy, "all")) {
-    requested_fields <- .edsan_parse_fields(fields)
-    missing_fields <- setdiff(.pmsi_source_policy_columns, requested_fields)
-    if ("SRC" %in% requested_fields && length(missing_fields) > 0) {
-      stop(
-        "`fields` asks for SRC, so the C-over-DW policy also needs: ",
-        paste(missing_fields, collapse = ", "),
-        ". Add them, or use `source_policy = \"all\"` or `process = FALSE`.",
-        call. = FALSE
-      )
-    }
-  }
-
   if (identical(module, "doceds") && identical(what, "data") && is.null(fields)) {
     fields <- c(
       "PATID", "EVTID", "ELTID", "PATAGE", "PATSEX", "PATBD",

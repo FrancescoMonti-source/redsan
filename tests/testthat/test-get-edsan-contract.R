@@ -114,27 +114,6 @@ test_that("get_edsan delegates to the canonical retrieval function", {
   expect_identical(legacy$query, list(EVTID = "E1"))
 })
 
-test_that("requesting SRC without its unit columns fails before any request", {
-  calls <- 0L
-  testthat::local_mocked_bindings(
-    .edsan_call = function(...) {
-      calls <<- calls + 1L
-      raw <- list(list(PATID = "P1", EVTID = "E1", SRC = "C"))
-      list(ok = TRUE, value = raw, error = NULL)
-    },
-    .package = "redsan"
-  )
-  get_src <- function(...) {
-    edsan_get("pmsi", query = list(EVTID = "E1"), fields = "PATID,EVTID,SRC", ...)
-  }
-
-  expect_error(get_src(), "SEJUM, SEJUF")
-  expect_identical(calls, 0L)
-
-  expect_length(get_src(process = FALSE), 1L)
-  expect_identical(calls, 1L)
-})
-
 test_that("a repeated identifier is requested once", {
   requested <- character()
   testthat::local_mocked_bindings(
