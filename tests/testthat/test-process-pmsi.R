@@ -194,6 +194,43 @@ test_that("numbered and parallel act fields are paired by position", {
   }
 })
 
+test_that("act arrays nested under one name keep an empty field empty", {
+  raw <- pmsi_payload('{"L1": {
+    "PATID": "P1", "EVTID": "E1", "ELTID": "L1",
+    "ACTES": {"CODEACTE": ["AAAA001", "BBBB002", "CCCC003"], "UFPRO": ["100", null, "300"]}
+  }}')
+
+  actes <- pmsi_normalize(raw)$actes
+
+  expect_identical(actes$CODEACTE, c("AAAA001", "BBBB002", "CCCC003"))
+  expect_identical(actes$UFPRO, c("100", NA, "300"))
+})
+
+test_that("an act table and numbered fields in one entry are not mixed", {
+  raw <- list(list(
+    PATID = "P1", EVTID = "E1", ELTID = "L1",
+    ACTES = data.frame(CODEACTE = c("AAAA001", "BBBB002"), UFPRO = c("100", "200")),
+    CODEACTE1 = "ZZZZ009", UFPRO1 = "900"
+  ))
+
+  actes <- pmsi_normalize(raw)$actes
+
+  expect_identical(actes$CODEACTE, c("AAAA001", "BBBB002", "ZZZZ009"))
+  expect_identical(actes$UFPRO, c("100", "200", "900"))
+})
+
+test_that("a single value beside an act array belongs to the first act", {
+  raw <- list(list(
+    PATID = "P1", EVTID = "E1", ELTID = "L1",
+    CODEACTE = c("AAAA001", "BBBB002"), UFPRO = "100"
+  ))
+
+  actes <- pmsi_normalize(raw)$actes
+
+  expect_identical(actes$CODEACTE, c("AAAA001", "BBBB002"))
+  expect_identical(actes$UFPRO, c("100", NA))
+})
+
 test_that("a field with several values stays in one cell", {
   raw <- pmsi_payload('{"L1": {
     "PATID": "P1", "EVTID": "E1", "ELTID": "L1",

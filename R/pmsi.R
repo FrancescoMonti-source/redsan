@@ -7,33 +7,35 @@
 # what pairs the fields again in `.pmsi_actes()`. `unlist()` cannot supply it: it
 # drops an empty field and numbers what is left, so the ward of the third act
 # would become the ward of the second.
+#
+# Acts come as a table (one row per act), or as parallel arrays, nested under one
+# name or directly in the entry. Fields already numbered by the source
+# (`CODEACTE1`) are left as they are.
 .pmsi_number_actes <- function(x) {
-  number_fields <- function(fields, prefix = "") {
-    if (!length(fields)) return(list())
-    cells <- lapply(fields, function(field) {
-      vapply(as.list(field), function(cell) {
-        cell <- as.character(unlist(cell))
-        cell <- cell[!is.na(cell)]
-        if (length(cell)) paste(cell, collapse = ";") else NA_character_
-      }, character(1), USE.NAMES = FALSE)
+  number <- function(field, name) {
+    cells <- if (is.matrix(field)) asplit(field, 1L) else as.list(field)
+    cells <- lapply(cells, function(cell) {
+      cell <- as.character(unlist(cell))
+      cell <- cell[!is.na(cell)]
+      if (length(cell)) paste(cell, collapse = ";") else NA_character_
     })
-    number <- sequence(lengths(cells))
-    stats::setNames(
-      as.list(unlist(cells)),
-      paste0(prefix, rep(names(fields), lengths(cells)), number, recycle0 = TRUE)
-    )
+    stats::setNames(cells, paste0(name, seq_along(cells), recycle0 = TRUE))
   }
 
-  numbered <- list()
-  for (name in names(x)[vapply(x, is.data.frame, logical(1))]) {
-    is_acte <- names(x[[name]]) %in% .pmsi_acte_fields
-    numbered <- c(numbered, number_fields(x[[name]][is_acte], paste0(name, ".")))
-    x[[name]] <- x[[name]][!is_acte]
-  }
+  direct_arrays <- any(lengths(x[names(x) %in% .pmsi_acte_fields]) > 1L)
+  numbered <- lapply(seq_along(x), function(i) {
+    name <- names(x)[[i]]
+    value <- x[[i]]
+    if (direct_arrays && name %in% .pmsi_acte_fields) return(number(value, name))
 
-  # Acts given as parallel arrays instead of a table.
-  is_array <- names(x) %in% .pmsi_acte_fields & lengths(x) > 1L
-  c(x[!is_array], numbered, number_fields(x[is_array]))
+    is_acte <- names(value) %in% .pmsi_acte_fields
+    if (!is.list(value) || !any(is_acte)) return(x[i])
+    x[[i]] <- value[!is_acte]
+    c(x[i], do.call(c, lapply(names(value)[is_acte], function(field) {
+      number(value[[field]], paste0(name, ".", field))
+    })))
+  })
+  do.call(c, numbered)
 }
 
 # A field with several values is one cell, `"a;b"`. A field with named parts is a
@@ -352,11 +354,11 @@ prefer_pmsi_src_c_over_dw <- function(main) {
 #'   (`values_drop_na = TRUE`). Duplicates are removed with `distinct()`.
 #'
 #' @details
-#' The pivot reads two parts from each column name: the acte field
-#' (`.pmsi_acte_fields`), which names the output column, and the suffix, which
-#' numbers the acte. Columns with the same suffix belong to the same acte and
-#' share one row. A field the source left empty is therefore `NA` for that acte
-#' and does not move to another one.
+#' The pivot reads three parts from each column name, such as
+#' `ACTES.CODEACTE2`: the prefix, the acte field (`.pmsi_acte_fields`), which
+#' names the output column, and the number. Columns with the same prefix and
+#' number belong to the same acte and share one row. A field the source left
+#' empty is therefore `NA` for that acte and does not move to another one.
 #'
 #' @examples
 #' x <- list(list(
@@ -408,11 +410,11 @@ prefer_pmsi_src_c_over_dw <- function(main) {
         dplyr::contains("UFDEM"),
         dplyr::contains("NOMENCLATURE")
       ),
-      names_to = c(".value", ".acte_number"),
-      names_pattern = paste0("(", paste(.pmsi_acte_fields, collapse = "|"), ")(.*)"),
+      names_to = c(".acte_table", ".value", ".acte_number"),
+      names_pattern = paste0("^(.*?)(", paste(.pmsi_acte_fields, collapse = "|"), ")(.*)$"),
       values_drop_na = TRUE
     ) %>%
-    dplyr::select(-dplyr::all_of(".acte_number")) %>%
+    dplyr::select(-dplyr::all_of(c(".acte_table", ".acte_number"))) %>%
     dplyr::distinct()
 
   if ("DATEACTE" %in% names(out)) {
