@@ -456,13 +456,11 @@ print.icca_description <- function(x, ...) {
   values <- values[!is.na(values)]
   if (!length(values)) return(tibble::tibble(EVTID = character()))
 
-  placeholders <- paste(rep("?", length(values)), collapse = ", ")
-  link_sql <- .icca_quote_identifier(link)
-  sql <- paste0(
-    "SELECT * FROM ", .icca_qualified_source(src$qualified),
-    " WHERE ", link_sql, " IN (", placeholders, ")"
+  rows <- .icca_query_in(
+    paste("SELECT * FROM", .icca_qualified_source(src$qualified)),
+    .icca_quote_identifier(link), values,
+    connection = connection, query = query
   )
-  rows <- query(sql = sql, params = values, connection = connection)
   if (!nrow(rows)) return(tibble::tibble(EVTID = character()))
 
   rows <- tibble::as_tibble(rows)

@@ -278,3 +278,40 @@ test_that("public icca_get accepts all validated sources on empty input", {
   expect_s3_class(icca_get(character(), source = "medication"), "tbl_df")
   expect_error(icca_get(character(), source = "other"))
 })
+
+test_that("ICCA retrieval splits long value lists below the SQL Server limit", {
+  evtids <- as.character(seq_len(2000))
+  sizes <- list()
+  fake_query <- function(sql, params = NULL, connection = NULL) {
+    key <- if (grepl("D_Encounter", sql, fixed = TRUE)) "encounter" else "source"
+    sizes[[key]] <<- c(sizes[[key]], length(params))
+    expect_identical(lengths(regmatches(sql, gregexpr("?", sql, fixed = TRUE))),
+                     length(params))
+    if (key == "encounter") {
+      return(tibble::tibble(
+        encounterId = as.integer(params),
+        encounterNumber = params
+      ))
+    }
+    tibble::tibble(encounterId = params, value = params * 2)
+  }
+  fake_reidentify <- function(ids, ...) tibble::tibble(EVTID = ids, IEP = ids)
+  fake_metadata <- function(...) {
+    tibble::tibble(has_encounter_id = TRUE, has_patient_id = FALSE,
+                   has_episode_id = FALSE)
+  }
+
+  detail <- redsan:::.icca_get_detail(
+    evtids, "assessment", reidentify = fake_reidentify, query = fake_query
+  )
+  generic <- redsan:::.icca_get_source(
+    evtids, "DAR.PatientVentilation", reidentify = fake_reidentify,
+    query = fake_query, metadata = fake_metadata
+  )
+
+  expect_identical(sizes$encounter, c(900L, 900L, 200L, 900L, 900L, 200L))
+  expect_identical(sizes$source, c(900L, 900L, 200L, 900L, 900L, 200L))
+  expect_identical(detail$EVTID, evtids)
+  expect_identical(detail$value, as.integer(evtids) * 2)
+  expect_identical(generic$EVTID, evtids)
+})

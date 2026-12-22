@@ -33,6 +33,8 @@
 - Use `DATEPRELEV` by default for `bact`. Send one-day data batches as a
   single date and continue to accept explicit `DATPRELEV` filters. Apply explicit
   date bounds before the first request even when `batch_on_error_only = TRUE`.
+- `icca_get()` sends long stay lists in batches of 900 values. One request held
+  every value before, and SQL Server refuses more than 2,100 parameters.
 
 # redsan 2.2.1
 
