@@ -55,6 +55,9 @@
   following values of the same column moved up by one act, sometimes into
   another stay. `UFPRO`, `UFDEM`, `DATEACTE`, and `NOMENCLATURE` can change, and
   so can `CODEACTE_LABEL`. Normalize saved raw payloads again to correct them.
+- **Can change results.** `pmsi_normalize()` keeps a field with several values in
+  one cell, as documented: two `SEJUM` values give `"U1;U2"`. Before, the cell
+  was empty in `main`. An array in `DALL` now gives its diagnoses; it gave none.
 
 # redsan 2.2.1
 

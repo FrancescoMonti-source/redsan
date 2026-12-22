@@ -193,3 +193,16 @@ test_that("numbered and parallel act fields are paired by position", {
     expect_identical(actes$UFPRO, c("100", NA, "300"))
   }
 })
+
+test_that("a field with several values stays in one cell", {
+  raw <- pmsi_payload('{"L1": {
+    "PATID": "P1", "EVTID": "E1", "ELTID": "L1",
+    "DATENT": "2024-01-01", "DATSORT": "2024-01-02",
+    "SEJUM": ["U1", "U2"], "SEJUF": "F1", "DALL": ["01:A41 02:I10", "02:J20"]
+  }}')
+
+  out <- pmsi_normalize(raw)
+
+  expect_identical(out$main$SEJUM, "U1;U2")
+  expect_identical(out$diag$diag, c("A41", "I10", "J20"))
+})

@@ -36,6 +36,16 @@
   c(x[!is_array], numbered, number_fields(x[is_array]))
 }
 
+# A field with several values is one cell, `"a;b"`. A field with named parts is a
+# nested structure, left for `unlist()` to flatten.
+.pmsi_collapse_values <- function(value) {
+  leaves <- unlist(value, recursive = TRUE)
+  if (length(leaves) > 1L && is.null(names(leaves))) {
+    return(paste(as.character(leaves), collapse = ";"))
+  }
+  value
+}
+
 #' Prepare raw PMSI stay payload for downstream tabulation
 #'
 #' Flattens a list of PMSI API stay entries into a single tibble and standardizes
@@ -89,6 +99,7 @@
   clean_data <- lapply(data, function(x) {
     x <- .edsan_normalize_identifier_fields(x, identifiers)
     x <- .pmsi_number_actes(x)
+    x <- lapply(x, .pmsi_collapse_values)
     tibble::as_tibble(lapply(unlist(x, recursive = TRUE), as.character))
   }) %>% dplyr::bind_rows()
 
@@ -476,7 +487,8 @@ prefer_pmsi_src_c_over_dw <- function(main) {
       dplyr::any_of(c("PATBD", "PATAGE", "PATSEX")),
       DATENT, HEURE_DATENT, DATSORT, HEURE_DATSORT, DALL
     ) %>%
-    tidyr::separate_rows(DALL, sep = " ") %>%
+    # `;` joins the values when the source sends `DALL` as an array.
+    tidyr::separate_rows(DALL, sep = "[ ;]") %>%
     dplyr::filter(stringr::str_detect(DALL, "\\d")) %>%
     dplyr::mutate(
       diag      = stringr::str_extract(DALL, ":(.+)", group = 1),
