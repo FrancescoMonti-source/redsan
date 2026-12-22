@@ -411,19 +411,20 @@
   present[order(spec_order, -n_ids)][1]
 }
 
+# Identifiers are unique: one repeated across two ID chunks would be retrieved
+# twice, and its rows duplicated.
 .edsan_split_id_string <- function(x) {
   x <- x %||% character()
   x <- .edsan_as_identifier(x)
   x <- x[!is.na(x) & nzchar(x)]
   if (length(x) == 0) return(character())
 
-  if (length(x) > 1) return(x)
+  if (length(x) > 1) return(unique(x))
 
   s <- x[[1]]
   s <- stringr::str_replace_all(s, "\\s+OR\\s+", " ")
   parts <- unlist(stringr::str_split(s, "[\\s,;]+"))
-  parts <- parts[!is.na(parts) & nzchar(parts)]
-  parts
+  unique(parts[!is.na(parts) & nzchar(parts)])
 }
 
 .edsan_backend_function <- function(use_data_endpoint) {

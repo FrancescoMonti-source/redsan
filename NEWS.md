@@ -47,6 +47,9 @@
   the repaired spelling.
 - **Can change results.** Rows without an `EVTID` no longer add empty rows to
   every bundle built by `edsan_event_bundles()`. Counts of bundle rows can fall.
+- **Can change results.** `edsan_get()` requests a repeated identifier once.
+  Before, an identifier present in two ID chunks (more than `max_in_ids` values)
+  gave duplicate PMSI diagnoses, pancarte, and movement rows, and stopped `biol`.
 
 # redsan 2.2.1
 
