@@ -284,6 +284,22 @@ query_icca <- function(sql, params = NULL, connection = NULL,
   edsan_ct(ids, from = id_type, identity = FALSE, env = env, ks_path = ks_path)
 }
 
+# SQL Server refuses a request with more than 2,100 parameters, and each value of
+# an `IN (...)` list is one parameter. Same batch size as the CORA queries.
+.icca_max_in_values <- 900L
+
+.icca_query_in <- function(sql, column, values, connection, query) {
+  batches <- split(values, (seq_along(values) - 1L) %/% .icca_max_in_values)
+  dplyr::bind_rows(lapply(unname(batches), function(batch) {
+    placeholders <- paste(rep("?", length(batch)), collapse = ", ")
+    query(
+      sql = paste0(sql, "\nWHERE ", column, " IN (", placeholders, ")"),
+      params = batch,
+      connection = connection
+    )
+  }))
+}
+
 .icca_get_encounter <- function(evtids, connection = NULL,
                                 env = "edsan-ct", ks_path = NULL,
                                 reidentify = .icca_ct_correspondence,
@@ -299,8 +315,6 @@ query_icca <- function(sql, params = NULL, connection = NULL,
   )
   if (!nrow(mapping)) return(.icca_empty_encounter())
 
-  ieps <- unique(mapping$.IEP)
-  placeholders <- paste(rep("?", length(ieps)), collapse = ", ")
   sql <- paste(
     "SELECT",
     "  encounterId,",
@@ -311,11 +325,13 @@ query_icca <- function(sql, params = NULL, connection = NULL,
     "  primaryDiagnosis,",
     "  isArchived,",
     "  systemId",
-    "FROM CISReportingDB.dbo.D_Encounter",
-    paste0("WHERE encounterNumber IN (", placeholders, ")")
+    "FROM CISReportingDB.dbo.D_Encounter"
   )
 
-  rows <- query(sql = sql, params = ieps, connection = connection)
+  rows <- .icca_query_in(
+    sql, "encounterNumber", unique(mapping$.IEP),
+    connection = connection, query = query
+  )
   if (!nrow(rows)) return(.icca_empty_encounter())
 
   rows <- tibble::as_tibble(rows)
@@ -450,18 +466,18 @@ query_icca <- function(sql, params = NULL, connection = NULL,
   if (!nrow(encounters)) return(.icca_empty_detail(source))
 
   encounter_map <- unique(encounters[, c("EVTID", "encounterId"), drop = FALSE])
-  encounter_ids <- unique(encounter_map$encounterId)
-  placeholders <- paste(rep("?", length(encounter_ids)), collapse = ", ")
   spec <- .icca_detail_spec(source)
   selected <- paste(paste0("  ", spec$columns), collapse = ",\n")
   sql <- paste0(
     "SELECT\n",
     selected,
-    "\nFROM ", spec$table,
-    "\nWHERE encounterId IN (", placeholders, ")"
+    "\nFROM ", spec$table
   )
 
-  rows <- query(sql = sql, params = encounter_ids, connection = connection)
+  rows <- .icca_query_in(
+    sql, "encounterId", unique(encounter_map$encounterId),
+    connection = connection, query = query
+  )
   if (!nrow(rows)) return(.icca_empty_detail(source))
 
   out <- dplyr::inner_join(

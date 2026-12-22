@@ -126,3 +126,25 @@ test_that("public icca_get no longer whitelists clinical sources", {
   expect_s3_class(icca_get(character(), source = "assessment"), "tbl_df")
   expect_s3_class(icca_get(character(), source = "medication"), "tbl_df")
 })
+
+test_that("icca_catalog search ignores case in object and column names", {
+  rows <- tibble::tibble(
+    schema_name = "DAR",
+    object_name = c("PtAssessment", "PtMedication"),
+    type = "table", n_columns = 1L,
+    has_encounter_id = TRUE, has_patient_id = FALSE, has_episode_id = FALSE,
+    ordinal_position = 1L, column_name = c("chartTime", "isPrescribed"),
+    data_type = "int", max_length = 4L, precision = 10L, scale = 0L,
+    is_nullable = FALSE
+  )
+  testthat::local_mocked_bindings(
+    .icca_catalog_rows = function(connection) rows,
+    .package = "redsan"
+  )
+  found <- function(search) icca_catalog(search, connection = "mock")$object_name
+
+  expect_identical(found("dar.ptassess"), "PtAssessment")
+  expect_identical(found("PTASSESSMENT"), "PtAssessment")
+  expect_identical(found("isprescribed"), "PtMedication")
+  expect_identical(found("absent"), character())
+})

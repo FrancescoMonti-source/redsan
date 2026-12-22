@@ -142,3 +142,104 @@ test_that("PMSI source policy filters main and diag, not actes; bounds use compl
     )
   )
 })
+
+# The shape `d2imr` returns: a JSON answer turned into records keyed by ELTID,
+# where `ACTES` is a table and a field the source omits is an empty cell.
+pmsi_payload <- function(json) {
+  parsed <- jsonlite::fromJSON(json, simplifyVector = FALSE)
+  jsonlite::fromJSON(jsonlite::toJSON(parsed))
+}
+
+test_that("an act with a missing field leaves the other acts unchanged", {
+  raw <- pmsi_payload('{
+    "L1": {"PATID": "P1", "EVTID": "E1", "ELTID": "L1", "ACTES": [
+      {"CODEACTE": "AAAA001", "UFPRO": "100", "DATEACTE": "2024-01-01", "NOMENCLATURE": "CCAM"},
+      {"CODEACTE": "BBBB002", "UFPRO": null, "DATEACTE": "2024-01-02"},
+      {"CODEACTE": "CCCC003", "UFPRO": "300", "NOMENCLATURE": "NGAP"}
+    ]},
+    "L2": {"PATID": "P2", "EVTID": "E2", "ELTID": "L2", "ACTES": [
+      {"CODEACTE": "DDDD004", "UFPRO": "400", "DATEACTE": "2024-01-04", "NOMENCLATURE": "CCAM"}
+    ]},
+    "L3": {"PATID": "P3", "EVTID": "E3", "ELTID": "L3", "ACTES": []}
+  }')
+
+  actes <- pmsi_normalize(raw)$actes
+
+  expect_identical(actes$EVTID, c("E1", "E1", "E1", "E2"))
+  expect_identical(actes$CODEACTE, c("AAAA001", "BBBB002", "CCCC003", "DDDD004"))
+  expect_identical(actes$UFPRO, c("100", NA, "300", "400"))
+  expect_identical(actes$NOMENCLATURE, c("CCAM", NA, "NGAP", "CCAM"))
+  expect_identical(
+    as.character(as.Date(actes$DATEACTE, tz = "Europe/Paris")),
+    c("2024-01-01", "2024-01-02", NA, "2024-01-04")
+  )
+})
+
+test_that("numbered and parallel act fields are paired by position", {
+  numbered <- list(list(
+    PATID = "P1", EVTID = "E1", ELTID = "L1",
+    CODEACTE1 = "AAAA001", CODEACTE2 = "BBBB002", CODEACTE3 = "CCCC003",
+    UFPRO1 = "100", UFPRO3 = "300"
+  ))
+  parallel <- list(list(
+    PATID = "P1", EVTID = "E1", ELTID = "L1",
+    CODEACTE = c("AAAA001", "BBBB002", "CCCC003"),
+    UFPRO = list("100", NULL, "300")
+  ))
+
+  for (raw in list(numbered, parallel)) {
+    actes <- pmsi_normalize(raw)$actes
+    expect_identical(actes$CODEACTE, c("AAAA001", "BBBB002", "CCCC003"))
+    expect_identical(actes$UFPRO, c("100", NA, "300"))
+  }
+})
+
+test_that("act arrays nested under one name keep an empty field empty", {
+  raw <- pmsi_payload('{"L1": {
+    "PATID": "P1", "EVTID": "E1", "ELTID": "L1",
+    "ACTES": {"CODEACTE": ["AAAA001", "BBBB002", "CCCC003"], "UFPRO": ["100", null, "300"]}
+  }}')
+
+  actes <- pmsi_normalize(raw)$actes
+
+  expect_identical(actes$CODEACTE, c("AAAA001", "BBBB002", "CCCC003"))
+  expect_identical(actes$UFPRO, c("100", NA, "300"))
+})
+
+test_that("an act table and numbered fields in one entry are not mixed", {
+  raw <- list(list(
+    PATID = "P1", EVTID = "E1", ELTID = "L1",
+    ACTES = data.frame(CODEACTE = c("AAAA001", "BBBB002"), UFPRO = c("100", "200")),
+    CODEACTE1 = "ZZZZ009", UFPRO1 = "900"
+  ))
+
+  actes <- pmsi_normalize(raw)$actes
+
+  expect_identical(actes$CODEACTE, c("AAAA001", "BBBB002", "ZZZZ009"))
+  expect_identical(actes$UFPRO, c("100", "200", "900"))
+})
+
+test_that("a single value beside an act array belongs to the first act", {
+  raw <- list(list(
+    PATID = "P1", EVTID = "E1", ELTID = "L1",
+    CODEACTE = c("AAAA001", "BBBB002"), UFPRO = "100"
+  ))
+
+  actes <- pmsi_normalize(raw)$actes
+
+  expect_identical(actes$CODEACTE, c("AAAA001", "BBBB002"))
+  expect_identical(actes$UFPRO, c("100", NA))
+})
+
+test_that("a field with several values stays in one cell", {
+  raw <- pmsi_payload('{"L1": {
+    "PATID": "P1", "EVTID": "E1", "ELTID": "L1",
+    "DATENT": "2024-01-01", "DATSORT": "2024-01-02",
+    "SEJUM": ["U1", "U2"], "SEJUF": "F1", "DALL": ["01:A41 02:I10", "02:J20"]
+  }}')
+
+  out <- pmsi_normalize(raw)
+
+  expect_identical(out$main$SEJUM, "U1;U2")
+  expect_identical(out$diag$diag, c("A41", "I10", "J20"))
+})

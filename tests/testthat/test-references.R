@@ -76,3 +76,25 @@ test_that("the local PMSI unit bridge is one row per SEJUF", {
     c("5530", "5618", "5619", "6241")
   )
 })
+
+test_that("a label keeps the semicolons it contains", {
+  ccam <- edsan_reference("ccam")
+  cdam <- edsan_reference("cdam")
+
+  expect_match(ccam$CODEACTE_LABEL[ccam$CODEACTE == "YYYY010"],
+               "traumatique.", fixed = TRUE)
+  expect_identical(cdam$CODEACTE_LABEL[cdam$CODEACTE == "U712"],
+                   "Ventilation assistee ; pression negative")
+  codes <- c(ccam$CODEACTE, cdam$CODEACTE)
+  expect_identical(codes[!grepl("^[A-Z]+[0-9]*$", codes)], character())
+})
+
+test_that("reference labels carry no accent broken by a wrong encoding", {
+  broken <- vapply(edsan_reference_catalog()$name, function(name) {
+    any(vapply(edsan_reference(name), function(column) {
+      any(grepl("\u00c3[\u0080-\u00bf\u20ac\u0160\u2030\u02c6]", column, perl = TRUE))
+    }, logical(1)))
+  }, logical(1))
+
+  expect_identical(names(broken)[broken], character())
+})

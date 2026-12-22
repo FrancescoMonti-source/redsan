@@ -93,7 +93,8 @@
     stop("Non-empty source table `", label, "` must contain an EVTID column.",
          call. = FALSE)
   }
-  x[.edsan_as_identifier(x$EVTID) == event_id, , drop = FALSE]
+  # `%in%`, because `==` would turn a missing EVTID into an all-NA row.
+  x[.edsan_as_identifier(x$EVTID) %in% event_id, , drop = FALSE]
 }
 
 .slice_event_source <- function(source, event_id, source_name) {

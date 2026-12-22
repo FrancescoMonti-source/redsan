@@ -170,10 +170,12 @@ icca_catalog <- function(search = NULL, schema = NULL, type = NULL,
     if (!is.character(search) || length(search) != 1L || is.na(search)) {
       stop("`search` must be NULL or one character string.", call. = FALSE)
     }
+    # `grepl()` ignores `ignore.case` when `fixed = TRUE`.
+    search <- tolower(search)
     labels <- paste(rows$schema_name, rows$object_name, sep = ".")
-    object_match <- grepl(search, labels, ignore.case = TRUE, fixed = TRUE)
+    object_match <- grepl(search, tolower(labels), fixed = TRUE)
     column_match <- !is.na(rows$column_name) &
-      grepl(search, rows$column_name, ignore.case = TRUE, fixed = TRUE)
+      grepl(search, tolower(rows$column_name), fixed = TRUE)
     keys <- paste(rows$schema_name, rows$object_name, sep = "\r")
     matching_keys <- unique(keys[object_match | column_match])
     rows <- rows[keys %in% matching_keys, , drop = FALSE]
@@ -456,13 +458,11 @@ print.icca_description <- function(x, ...) {
   values <- values[!is.na(values)]
   if (!length(values)) return(tibble::tibble(EVTID = character()))
 
-  placeholders <- paste(rep("?", length(values)), collapse = ", ")
-  link_sql <- .icca_quote_identifier(link)
-  sql <- paste0(
-    "SELECT * FROM ", .icca_qualified_source(src$qualified),
-    " WHERE ", link_sql, " IN (", placeholders, ")"
+  rows <- .icca_query_in(
+    paste("SELECT * FROM", .icca_qualified_source(src$qualified)),
+    .icca_quote_identifier(link), values,
+    connection = connection, query = query
   )
-  rows <- query(sql = sql, params = values, connection = connection)
   if (!nrow(rows)) return(tibble::tibble(EVTID = character()))
 
   rows <- tibble::as_tibble(rows)

@@ -33,6 +33,28 @@
 - Use `DATEPRELEV` by default for `bact`. Send one-day data batches as a
   single date and continue to accept explicit `DATPRELEV` filters. Apply explicit
   date bounds before the first request even when `batch_on_error_only = TRUE`.
+- `icca_get()` sends long stay lists in batches of 900 values. One request held
+  every value before, and SQL Server refuses more than 2,100 parameters.
+- `icca_catalog(search = )` ignores case, as its help page says.
+- **Changes labels.** `edsan_reference()` keeps a label that contains a `;` in one
+  piece. The CCAM label of `YYYY010` and the CDAM label of `U712` were cut, and
+  the rest of their text appeared as four rows whose code was not a code.
+- **Changes labels.** Repair the accents of 82 `csarr` labels, such as
+  `PSYCHOLOGIQUE À VISÉE`. Code that compares these labels as text must expect
+  the repaired spelling.
+- **Can change results.** Rows without an `EVTID` no longer add empty rows to
+  every bundle built by `edsan_event_bundles()`. Counts of bundle rows can fall.
+- **Can change results.** `edsan_get()` requests a repeated identifier once.
+  Before, an identifier present in two ID chunks (more than `max_in_ids` values)
+  gave duplicate PMSI diagnoses, pancarte, and movement rows, and stopped `biol`.
+- **Changes results.** In the `actes` table of `pmsi_normalize()`, an act that
+  lacks a ward, date, or nomenclature keeps that field missing. Before, the
+  following values of the same column moved up by one act, sometimes into
+  another stay. `UFPRO`, `UFDEM`, `DATEACTE`, and `NOMENCLATURE` can change, and
+  so can `CODEACTE_LABEL`. Normalize saved raw payloads again to correct them.
+- **Can change results.** `pmsi_normalize()` keeps a field with several values in
+  one cell, as documented: two `SEJUM` values give `"U1;U2"`. Before, the cell
+  was empty in `main`. An array in `DALL` now gives its diagnoses; it gave none.
 
 # redsan 2.2.1
 

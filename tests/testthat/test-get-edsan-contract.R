@@ -113,3 +113,25 @@ test_that("get_edsan delegates to the canonical retrieval function", {
   expect_identical(legacy$module, "biol")
   expect_identical(legacy$query, list(EVTID = "E1"))
 })
+
+test_that("a repeated identifier is requested once", {
+  requested <- character()
+  testthat::local_mocked_bindings(
+    .edsan_call = function(module, query, what, fields = NULL, ...) {
+      ids <- strsplit(query$EVTID, " OR ", fixed = TRUE)[[1L]]
+      requested <<- c(requested, query$EVTID)
+      raw <- lapply(ids, function(id) {
+        list(PATID = "P1", EVTID = id, ELTID = paste0("L", id),
+             DATENT = "2024-01-01", DATSORT = "2024-01-02", DALL = "01:A41")
+      })
+      list(ok = TRUE, value = raw, error = NULL)
+    },
+    .package = "redsan"
+  )
+
+  out <- edsan_get("pmsi", query = list(EVTID = c("1", "2", "1", "3")), max_in_ids = 2)
+  edsan_get("pmsi", query = list(EVTID = "1 OR 2 OR 1"), max_in_ids = 2)
+
+  expect_identical(requested, c("1 OR 2", "3", "1 OR 2"))
+  expect_identical(out$diag$EVTID, c("1", "2", "3"))
+})
