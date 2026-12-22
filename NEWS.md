@@ -39,6 +39,9 @@
 - `edsan_get(module = "pmsi")` stops before the first request when `fields` asks
   for `SRC` without `PATID`, `EVTID`, `SEJUM`, and `SEJUF`. It failed with the
   same demand after the whole download.
+- **Changes labels.** `edsan_reference()` keeps a label that contains a `;` in one
+  piece. The CCAM label of `YYYY010` and the CDAM label of `U712` were cut, and
+  the rest of their text appeared as four rows whose code was not a code.
 
 # redsan 2.2.1
 

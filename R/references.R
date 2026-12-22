@@ -88,37 +88,23 @@ edsan_references <- function() {
     mustWork = TRUE
   )
 
-  out <- utils::read.delim(
-    path,
-    sep = ";",
-    header = TRUE,
-    quote = "",
-    comment.char = "",
-    colClasses = "character",
-    fileEncoding = "UTF-8",
-    na.strings = "",
-    fill = TRUE,
-    check.names = FALSE,
-    stringsAsFactors = FALSE
-  )
-
   expected <- .edsan_reference_columns(name)
-  if (ncol(out) != length(expected)) {
-    stop(
-      "Reference `", name, "` must contain exactly ", length(expected),
-      " columns.",
-      call. = FALSE
-    )
-  }
-
-  if (!identical(names(out), expected)) {
+  lines <- readLines(path, encoding = "UTF-8", warn = FALSE)
+  header <- strsplit(lines[[1L]], ";", fixed = TRUE)[[1L]]
+  if (!identical(header, expected)) {
     stop(
       "Reference `", name, "` must have columns ",
       paste(expected, collapse = ", "),
-      "; found ", paste(names(out), collapse = ", "), ".",
+      "; found ", paste(header, collapse = ", "), ".",
       call. = FALSE
     )
   }
+
+  # The last column takes the rest of the line: some labels contain a `;`.
+  rows <- lines[-1L]
+  out <- stringr::str_split_fixed(rows[nzchar(rows)], ";", length(expected))
+  out[!nzchar(out)] <- NA_character_
+  colnames(out) <- expected
 
   out <- tibble::as_tibble(out)
   key <- expected[[1L]]

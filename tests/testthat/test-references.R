@@ -76,3 +76,15 @@ test_that("the local PMSI unit bridge is one row per SEJUF", {
     c("5530", "5618", "5619", "6241")
   )
 })
+
+test_that("a label keeps the semicolons it contains", {
+  ccam <- edsan_reference("ccam")
+  cdam <- edsan_reference("cdam")
+
+  expect_match(ccam$CODEACTE_LABEL[ccam$CODEACTE == "YYYY010"],
+               "traumatique.", fixed = TRUE)
+  expect_identical(cdam$CODEACTE_LABEL[cdam$CODEACTE == "U712"],
+                   "Ventilation assistee ; pression negative")
+  codes <- c(ccam$CODEACTE, cdam$CODEACTE)
+  expect_identical(codes[!grepl("^[A-Z]+[0-9]*$", codes)], character())
+})
