@@ -1,5 +1,41 @@
 # PMSI processing API -----------------------------
 
+.pmsi_acte_fields <- c("CODEACTE", "DATEACTE", "UFPRO", "UFDEM", "NOMENCLATURE")
+
+# Give each act of one PMSI entry a number, and write that number in the column
+# name of every field of the act: `ACTES.CODEACTE2`, `ACTES.UFPRO2`. The number is
+# what pairs the fields again in `.pmsi_actes()`. `unlist()` cannot supply it: it
+# drops an empty field and numbers what is left, so the ward of the third act
+# would become the ward of the second.
+.pmsi_number_actes <- function(x) {
+  number_fields <- function(fields, prefix = "") {
+    if (!length(fields)) return(list())
+    cells <- lapply(fields, function(field) {
+      vapply(as.list(field), function(cell) {
+        cell <- as.character(unlist(cell))
+        cell <- cell[!is.na(cell)]
+        if (length(cell)) paste(cell, collapse = ";") else NA_character_
+      }, character(1), USE.NAMES = FALSE)
+    })
+    number <- sequence(lengths(cells))
+    stats::setNames(
+      as.list(unlist(cells)),
+      paste0(prefix, rep(names(fields), lengths(cells)), number, recycle0 = TRUE)
+    )
+  }
+
+  numbered <- list()
+  for (name in names(x)[vapply(x, is.data.frame, logical(1))]) {
+    is_acte <- names(x[[name]]) %in% .pmsi_acte_fields
+    numbered <- c(numbered, number_fields(x[[name]][is_acte], paste0(name, ".")))
+    x[[name]] <- x[[name]][!is_acte]
+  }
+
+  # Acts given as parallel arrays instead of a table.
+  is_array <- names(x) %in% .pmsi_acte_fields & lengths(x) > 1L
+  c(x[!is_array], numbered, number_fields(x[is_array]))
+}
+
 #' Prepare raw PMSI stay payload for downstream tabulation
 #'
 #' Flattens a list of PMSI API stay entries into a single tibble and standardizes
@@ -52,17 +88,8 @@
   identifiers <- .edsan_identifier_names("pmsi", "main")
   clean_data <- lapply(data, function(x) {
     x <- .edsan_normalize_identifier_fields(x, identifiers)
-    flat <- unlist(x, recursive = TRUE)
-    flat <- lapply(flat, function(v) {
-      if (is.null(v) || length(v) == 0) {
-        NA_character_
-      } else if (length(v) > 1) {
-        paste(as.character(v), collapse = ";")
-      } else {
-        as.character(v)
-      }
-    })
-    tibble::as_tibble(flat)
+    x <- .pmsi_number_actes(x)
+    tibble::as_tibble(lapply(unlist(x, recursive = TRUE), as.character))
   }) %>% dplyr::bind_rows()
 
   if ("DATENT" %in% names(clean_data)) {
@@ -317,13 +344,11 @@ prefer_pmsi_src_c_over_dw <- function(main) {
 #'   (`values_drop_na = TRUE`). Duplicates are removed with `distinct()`.
 #'
 #' @details
-#' The pivot is driven by:
-#' - `names_pattern = "(CODEACTE|DATEACTE|UFPRO|UFDEM|NOMENCLATURE).*"`
-#' - `names_to = c(".value")`
-#'
-#' This collapses columns that share the same acte index/suffix into a single
-#' row, producing canonical columns named exactly as the captured groups
-#' (`CODEACTE`, `DATEACTE`, `UFPRO`, `UFDEM`, `NOMENCLATURE`).
+#' The pivot reads two parts from each column name: the acte field
+#' (`.pmsi_acte_fields`), which names the output column, and the suffix, which
+#' numbers the acte. Columns with the same suffix belong to the same acte and
+#' share one row. A field the source left empty is therefore `NA` for that acte
+#' and does not move to another one.
 #'
 #' @examples
 #' x <- list(list(
@@ -375,10 +400,11 @@ prefer_pmsi_src_c_over_dw <- function(main) {
         dplyr::contains("UFDEM"),
         dplyr::contains("NOMENCLATURE")
       ),
-      names_to = c(".value"),
-      names_pattern = "(CODEACTE|DATEACTE|UFPRO|UFDEM|NOMENCLATURE).*",
+      names_to = c(".value", ".acte_number"),
+      names_pattern = paste0("(", paste(.pmsi_acte_fields, collapse = "|"), ")(.*)"),
       values_drop_na = TRUE
     ) %>%
+    dplyr::select(-dplyr::all_of(".acte_number")) %>%
     dplyr::distinct()
 
   if ("DATEACTE" %in% names(out)) {

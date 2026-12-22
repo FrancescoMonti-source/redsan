@@ -50,6 +50,11 @@
 - **Can change results.** `edsan_get()` requests a repeated identifier once.
   Before, an identifier present in two ID chunks (more than `max_in_ids` values)
   gave duplicate PMSI diagnoses, pancarte, and movement rows, and stopped `biol`.
+- **Changes results.** In the `actes` table of `pmsi_normalize()`, an act that
+  lacks a ward, date, or nomenclature keeps that field missing. Before, the
+  following values of the same column moved up by one act, sometimes into
+  another stay. `UFPRO`, `UFDEM`, `DATEACTE`, and `NOMENCLATURE` can change, and
+  so can `CODEACTE_LABEL`. Normalize saved raw payloads again to correct them.
 
 # redsan 2.2.1
 
