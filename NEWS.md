@@ -45,6 +45,8 @@
 - **Changes labels.** Repair the accents of 82 `csarr` labels, such as
   `PSYCHOLOGIQUE À VISÉE`. Code that compares these labels as text must expect
   the repaired spelling.
+- **Can change results.** Rows without an `EVTID` no longer add empty rows to
+  every bundle built by `edsan_event_bundles()`. Counts of bundle rows can fall.
 
 # redsan 2.2.1
 

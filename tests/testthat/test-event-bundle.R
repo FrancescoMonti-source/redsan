@@ -254,3 +254,17 @@ test_that("event-bundle rendering has one canonical implementation", {
   expect_identical(legacy, rendered)
   expect_match(rendered, '"event_id":"E1"', fixed = TRUE)
 })
+
+test_that("rows without an EVTID enter no bundle", {
+  rows <- tibble::tibble(EVTID = c("E1", NA, NA), value = 1:3)
+  sources <- list(
+    biol = rows,
+    pmsi = list(main = rows, actes = rows, diag = rows)
+  )
+
+  bundles <- edsan_event_bundles(c("E1", "E2"), sources)
+
+  expect_identical(bundles$E1$sources$biol$value, 1L)
+  expect_identical(bundles$E1$sources$pmsi$diag$value, 1L)
+  expect_identical(nrow(bundles$E2$sources$biol), 0L)
+})
