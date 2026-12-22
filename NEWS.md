@@ -36,6 +36,9 @@
 - `icca_get()` sends long stay lists in batches of 900 values. One request held
   every value before, and SQL Server refuses more than 2,100 parameters.
 - `icca_catalog(search = )` ignores case, as its help page says.
+- `edsan_get(module = "pmsi")` stops before the first request when `fields` asks
+  for `SRC` without `PATID`, `EVTID`, `SEJUM`, and `SEJUF`. It failed with the
+  same demand after the whole download.
 
 # redsan 2.2.1
 
